@@ -68,7 +68,7 @@ void main() {
     test('getCustomerInfo sends auth headers and unwraps data', () async {
       final client = build((_) => json(ok({'external_customer_id': 'c1'})));
       final info = await client.getCustomerInfo();
-      expect(info['external_customer_id'], 'c1');
+      expect(info.externalCustomerId, 'c1');
       expect(seen.single.method, 'GET');
       expect(seen.single.headers['X-Public-Key'], 'pk_live_abc');
       expect(seen.single.headers['Authorization'], 'Bearer tok1');
@@ -78,7 +78,7 @@ void main() {
       final client =
           build((_) => json(ok({'identifier': 'a b', 'is_active': true})));
       final entitlement = await client.getEntitlement('a b');
-      expect(entitlement['is_active'], true);
+      expect(entitlement.isActive, true);
       expect(seen.single.url.path, '/v1/client/entitlements/a%20b');
     });
 
@@ -95,7 +95,7 @@ void main() {
       final client = build((_) => json(
           ok({'current_offering_identifier': 'default', 'offerings': []})));
       final offerings = await client.getOfferings();
-      expect(offerings['current_offering_identifier'], 'default');
+      expect(offerings.currentOfferingIdentifier, 'default');
       expect(seen.single.url.path, '/v1/client/offerings');
     });
 
@@ -104,7 +104,7 @@ void main() {
             'attributes': {'plan': 'x'}
           })));
       final info = await client.setAttributes({'plan': 'x', 'old': null});
-      expect(info['attributes'], {'plan': 'x'});
+      expect(info.attributes, {'plan': 'x'});
       expect(seen.single.method, 'POST');
       expect(seen.single.url.path, '/v1/client/attributes');
       expect(jsonDecode(seen.single.body), {
@@ -112,9 +112,122 @@ void main() {
       });
     });
 
-    test('non-object data is wrapped as value', () async {
+    test('non-object data gives an empty model', () async {
       final client = build((_) => json(ok([1, 2])));
-      expect((await client.getCustomerInfo())['value'], [1, 2]);
+      expect((await client.getCustomerInfo()).externalCustomerId, '');
+    });
+
+    test('parses customer info', () async {
+      final entitlement = {
+        'identifier': 'pro',
+        'is_active': true,
+        'will_renew': true,
+        'period_type': 'TRIAL',
+        'store': 'MPESA',
+        'product_identifier': 'p1',
+        'expiration_date': '2026-12-31T10:00:00Z',
+        'is_sandbox': true,
+      };
+      final client = build((_) => json(ok({
+            'external_customer_id': 'c1',
+            'aliases': ['a'],
+            'first_seen': '2026-12-07T17:19:22.713394Z',
+            'management_url': null,
+            'entitlements': {
+              'active': {'pro': entitlement},
+              'all': {'pro': entitlement},
+            },
+            'active_subscriptions': ['p1'],
+            'all_purchased_product_identifiers': ['p1', 'p2'],
+            'latest_expiration_date': '2026-12-31T10:00:00Z',
+            'non_subscription_transactions': [
+              {
+                'id': 't1',
+                'product_identifier': 'p2',
+                'purchase_date': '2026-12-01T00:00:00Z',
+                'store': null,
+              }
+            ],
+            'attributes': {'plan': 'x'},
+          })));
+      final info = await client.getCustomerInfo();
+      expect(info.aliases, ['a']);
+      expect(info.firstSeen, DateTime.utc(2026, 12, 7, 17, 19, 22, 713, 394));
+      expect(info.managementUrl, isNull);
+      final pro = info.activeEntitlements['pro']!;
+      expect(pro.isActive, true);
+      expect(pro.periodType, 'TRIAL');
+      expect(pro.store, 'MPESA');
+      expect(pro.expirationDate, DateTime.utc(2026, 12, 31, 10));
+      expect(pro.latestPurchaseDate, isNull);
+      expect(pro.isSandbox, true);
+      expect(info.allEntitlements.keys, ['pro']);
+      expect(info.activeSubscriptions, ['p1']);
+      expect(info.allPurchasedProductIdentifiers, ['p1', 'p2']);
+      expect(info.latestExpirationDate, DateTime.utc(2026, 12, 31, 10));
+      expect(info.nonSubscriptionTransactions.single.id, 't1');
+      expect(info.nonSubscriptionTransactions.single.store, isNull);
+      expect(info.attributes, {'plan': 'x'});
+    });
+
+    test('parses offerings', () async {
+      final client = build((_) => json(ok({
+            'current_offering_identifier': 'default',
+            'offerings': [
+              {
+                'identifier': 'default',
+                'display_name': 'Default',
+                'metadata': {'a': 'b'},
+                'packages': [
+                  {
+                    'identifier': 'monthly',
+                    'billing_period': 'P1M',
+                    'product': {
+                      'id': 'pr1',
+                      'type': 'subscription',
+                      'name': 'Pro',
+                      'price': 5.5,
+                      'currency': 'KES',
+                      'access_period': 'P30D',
+                      'is_active': true,
+                      'created_at': '2026-12-07T17:08:02Z',
+                    },
+                  }
+                ],
+              }
+            ],
+            'experiment': {'id': 'e1', 'variant': 'treatment'},
+          })));
+      final offerings = await client.getOfferings();
+      final offering = offerings.offerings.single;
+      expect(offering.displayName, 'Default');
+      expect(offering.metadata, {'a': 'b'});
+      final package = offering.packages.single;
+      expect(package.billingPeriod, 'P1M');
+      expect(package.product.price, 5.5);
+      expect(package.product.type, 'subscription');
+      expect(package.product.accessPeriod, 'P30D');
+      expect(package.product.createdAt, DateTime.utc(2026, 12, 7, 17, 8, 2));
+      expect(offerings.experiment!.variant, 'treatment');
+    });
+
+    test('offerings without experiment or metadata', () async {
+      final client = build((_) => json(ok({
+            'current_offering_identifier': null,
+            'offerings': [
+              {
+                'identifier': 'o',
+                'display_name': 'O',
+                'metadata': null,
+                'packages': []
+              }
+            ],
+            'experiment': null,
+          })));
+      final offerings = await client.getOfferings();
+      expect(offerings.currentOfferingIdentifier, isNull);
+      expect(offerings.offerings.single.metadata, isNull);
+      expect(offerings.experiment, isNull);
     });
   });
 
@@ -189,7 +302,7 @@ void main() {
         token: () async => 'tok${++calls}',
       );
       final info = await client.getCustomerInfo();
-      expect(info['external_customer_id'], 'c1');
+      expect(info.externalCustomerId, 'c1');
       expect(calls, 2);
       expect(seen.length, 2);
       expect(seen.last.headers['Authorization'], 'Bearer tok2');

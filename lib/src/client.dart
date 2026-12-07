@@ -3,8 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'errors.dart';
-
-typedef JsonMap = Map<String, dynamic>;
+import 'models.dart';
 
 class TinkerClient {
   TinkerClient({
@@ -32,18 +31,22 @@ class TinkerClient {
   String? _token;
   Future<String>? _pending;
 
-  Future<JsonMap> getCustomerInfo() => _request('GET', 'client/customer');
+  Future<CustomerInfo> getCustomerInfo() async =>
+      CustomerInfo.fromJson(await _request('GET', 'client/customer'));
 
-  Future<JsonMap> getEntitlement(String identifier) =>
-      _request('GET', 'client/entitlements/${Uri.encodeComponent(identifier)}');
+  Future<EntitlementStatus> getEntitlement(String identifier) async =>
+      EntitlementStatus.fromJson(await _request(
+          'GET', 'client/entitlements/${Uri.encodeComponent(identifier)}'));
 
   Future<bool> isEntitled(String identifier) async =>
-      (await getEntitlement(identifier))['is_active'] == true;
+      (await getEntitlement(identifier)).isActive;
 
-  Future<JsonMap> getOfferings() => _request('GET', 'client/offerings');
+  Future<CustomerOfferings> getOfferings() async =>
+      CustomerOfferings.fromJson(await _request('GET', 'client/offerings'));
 
-  Future<JsonMap> setAttributes(Map<String, String?> attributes) =>
-      _request('POST', 'client/attributes', {'attributes': attributes});
+  Future<CustomerInfo> setAttributes(Map<String, String?> attributes) async =>
+      CustomerInfo.fromJson(await _request(
+          'POST', 'client/attributes', {'attributes': attributes}));
 
   Future<String> paywallUrl(
       {required String returnUrl, String? offering}) async {
@@ -137,7 +140,7 @@ class TinkerClient {
               headers: response.headers);
         }
         final data = result['data'];
-        return data is JsonMap ? data : {'value': data};
+        return data is JsonMap ? data : {};
       }
 
       return result is JsonMap ? result : {};

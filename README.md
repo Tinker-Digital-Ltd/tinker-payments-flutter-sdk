@@ -40,7 +40,7 @@ await client.setAttributes({'plan': 'beta', 'old_key': null});
 
 `getCustomerInfo` returns 404 `CUSTOMER_NOT_FOUND` for a customer with no purchases, promotions or attributes yet.
 
-Responses are the API's `data` objects as `Map<String, dynamic>` with snake_case keys.
+Responses are typed: `CustomerInfo`, `EntitlementStatus` and `CustomerOfferings` (with `Offering`, `OfferingPackage`, `Product`, `OfferingExperiment`). Fields are camelCase and dates are `DateTime`; `attributes` and offering `metadata` stay `Map<String, dynamic>`. `getCustomerInfo` exposes entitlements as `activeEntitlements` and `allEntitlements`.
 
 ## Hosted paywall
 
