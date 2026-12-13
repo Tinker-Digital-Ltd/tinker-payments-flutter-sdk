@@ -52,7 +52,7 @@ Open `url` in a browser or web view. It carries `pk`, the current customer token
 
 ## Errors
 
-All extend `TinkerException` (`message`, `code`, `status`, `details`).
+All extend `TinkerException` (`message`, `code`, `status`, `details`). An empty customer token throws it with `code` `INVALID_TOKEN`.
 
 - `ApiException` (`code` `API_ERROR`): `httpStatus`, `errorCode`, `providerCode`, `requestId`, `retryAfter`, `outcome`.
 - `FeatureNotSupportedException`: `gateway`, `feature`, `alternatives`.

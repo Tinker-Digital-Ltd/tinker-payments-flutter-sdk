@@ -68,6 +68,8 @@ class TinkerClient {
     if (token != null) return token;
     try {
       return await (_pending ??= _fetchToken());
+    } on TinkerException {
+      rethrow;
     } catch (error) {
       throw NetworkException(
           'Failed to communicate with Tinker API: $error', error);

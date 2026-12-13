@@ -416,7 +416,9 @@ void main() {
       httpClient: MockClient((_) async => http.Response('{}', 200)),
     );
     await expectLater(
-        client.getCustomerInfo(), throwsA(isA<TinkerException>()));
+        client.getCustomerInfo(),
+        throwsA(isA<TinkerException>()
+            .having((e) => e.code, 'code', 'INVALID_TOKEN')));
     expect(
         () => TinkerClient(
             publicKey: 'sk_live_abc', getCustomerToken: () async => 't'),
