@@ -148,7 +148,7 @@ Responses are typed: `CustomerInfo`, `EntitlementStatus` and `CustomerOfferings`
 final url = await client.paywallUrl(returnUrl: 'https://app.example.com/after-purchase', offering: 'default');
 ```
 
-Open `url` in a browser or web view. It carries `pk`, the current customer token, `return_url` and the optional `offering` (omit it for the current offering), all URL-encoded. The hosted page only accepts an `https` return URL (or `http://localhost`). The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
+Open `url` in a browser or web view. It carries `pk`, `return_url` and the optional `offering` (omit it for the current offering) in the query, and the current customer token in the fragment (`#token=…`), which browsers never send to servers or in the `Referer` header; all URL-encoded. Do not log or store the URL. The hosted page only accepts an `https` return URL (or `http://localhost`). The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
 
 ### Client errors
 

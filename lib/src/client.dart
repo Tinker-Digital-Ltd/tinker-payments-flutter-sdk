@@ -52,11 +52,11 @@ class TinkerClient {
       {required String returnUrl, String? offering}) async {
     final token = await _currentToken();
     return Uri.parse('$paywallBaseUrl/paywall').replace(queryParameters: {
-      'pk': publicKey,
-      'token': token,
-      'return_url': returnUrl,
-      if (offering != null && offering.isNotEmpty) 'offering': offering,
-    }).toString();
+          'pk': publicKey,
+          'return_url': returnUrl,
+          if (offering != null && offering.isNotEmpty) 'offering': offering,
+        }).toString() +
+        '#token=${Uri.encodeComponent(token)}';
   }
 
   void close() {

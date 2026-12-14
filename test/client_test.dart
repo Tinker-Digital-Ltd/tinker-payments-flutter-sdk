@@ -239,10 +239,10 @@ void main() {
       expect('${url.origin}${url.path}', 'https://tinkerpayments.com/paywall');
       expect(url.queryParameters, {
         'pk': 'pk_live_abc',
-        'token': 'tok1',
         'return_url': 'https://app.test/back?a=1&b=2',
         'offering': 'big deal',
       });
+      expect(url.fragment, 'token=tok1');
       expect(seen, isEmpty);
       final bare =
           Uri.parse(await client.paywallUrl(returnUrl: 'https://x.test'));
@@ -255,10 +255,22 @@ void main() {
         paywallBaseUrl: 'http://localhost:3000/',
         getCustomerToken: () async => 't',
       );
-      expect(
-          await client.paywallUrl(returnUrl: 'http://localhost:5173'),
-          startsWith(
-              'http://localhost:3000/paywall?pk=pk_live_abc&token=t&return_url=http%3A%2F%2Flocalhost%3A5173'));
+      expect(await client.paywallUrl(returnUrl: 'http://localhost:5173'),
+          'http://localhost:3000/paywall?pk=pk_live_abc&return_url=http%3A%2F%2Flocalhost%3A5173#token=t');
+      client.close();
+    });
+
+    test('keeps the token in the encoded fragment, never in the query',
+        () async {
+      final client = TinkerClient(
+        publicKey: 'pk_live_abc',
+        getCustomerToken: () async => 'a+b/c=d.e f',
+      );
+      final raw = await client.paywallUrl(returnUrl: 'https://x.test');
+      final url = Uri.parse(raw);
+      expect(raw, endsWith('#token=a%2Bb%2Fc%3Dd.e%20f'));
+      expect(url.query.contains('token'), isFalse);
+      expect(Uri.splitQueryString(url.fragment)['token'], 'a+b/c=d.e f');
       client.close();
     });
   });

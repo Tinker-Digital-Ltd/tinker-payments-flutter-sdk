@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `paywallUrl` carries the customer token in the URL fragment (`#token=`), not the query.
 - The native `PRESENTATION_UNAVAILABLE` (no window, or a finishing Activity) arrives as `TinkerException` with code `NO_ACTIVITY`, like the plugin's own guard.
 - Documented the final payment statuses: `authorised` and unknown statuses keep waiting (`PaymentPending` on timeout), `partially_refunded` is paid.
 - `customerInfoUpdates` replays the latest value once to a late listener, on both platforms.
