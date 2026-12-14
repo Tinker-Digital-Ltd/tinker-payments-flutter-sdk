@@ -1,0 +1,18 @@
+name: tinker_payments_example
+description: Example app for the tinker_payments plugin.
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  tinker_payments:
+    path: ../
+
+dev_dependencies:
+  lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
