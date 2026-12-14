@@ -1,10 +1,6 @@
 class TinkerException implements Exception {
-  TinkerException(
-    this.message, [
-    this.code = 'TINKER_ERROR',
-    this.status,
-    this.details,
-  ]);
+  TinkerException(this.message,
+      [this.code = 'TINKER_ERROR', this.status, this.details]);
 
   final String message;
   final String code;
@@ -16,12 +12,9 @@ class TinkerException implements Exception {
 }
 
 class ApiException extends TinkerException {
-  ApiException(
-    String message, {
-    int? status,
-    Object? details,
-    Map<String, String>? headers,
-  }) : super(message, 'API_ERROR', status, details) {
+  ApiException(String message,
+      {int? status, Object? details, Map<String, String>? headers})
+      : super(message, 'API_ERROR', status, details) {
     final error = _asMap(_asMap(details)['error']);
     String? field(String name) =>
         error[name] is String ? error[name] as String : null;
@@ -40,36 +33,20 @@ class ApiException extends TinkerException {
 
   int? get httpStatus => status;
 
-  factory ApiException.from(
-    String message, {
-    int? status,
-    Object? details,
-    Map<String, String>? headers,
-  }) {
-    final error = ApiException(
-      message,
-      status: status,
-      details: details,
-      headers: headers,
-    );
+  factory ApiException.from(String message,
+      {int? status, Object? details, Map<String, String>? headers}) {
+    final error = ApiException(message,
+        status: status, details: details, headers: headers);
     return error.errorCode == 'FEATURE_NOT_SUPPORTED'
-        ? FeatureNotSupportedException(
-            message,
-            status: status,
-            details: details,
-            headers: headers,
-          )
+        ? FeatureNotSupportedException(message,
+            status: status, details: details, headers: headers)
         : error;
   }
 }
 
 class FeatureNotSupportedException extends ApiException {
-  FeatureNotSupportedException(
-    super.message, {
-    super.status,
-    super.details,
-    super.headers,
-  }) {
+  FeatureNotSupportedException(super.message,
+      {super.status, super.details, super.headers}) {
     final info = _asMap(_asMap(_asMap(details)['error'])['details']);
     gateway = info['gateway'] is String ? info['gateway'] as String : null;
     feature = info['feature'] is String ? info['feature'] as String : null;
@@ -85,14 +62,14 @@ class FeatureNotSupportedException extends ApiException {
 
 class NetworkException extends TinkerException {
   NetworkException(String message, this.cause)
-    : super(message, 'NETWORK_ERROR');
+      : super(message, 'NETWORK_ERROR');
 
   final Object cause;
 }
 
 class InvalidPayloadException extends TinkerException {
   InvalidPayloadException(String message, [Object? details])
-    : super(message, 'INVALID_PAYLOAD', null, details);
+      : super(message, 'INVALID_PAYLOAD', null, details);
 }
 
 class NotConfiguredException extends TinkerException {
@@ -100,13 +77,27 @@ class NotConfiguredException extends TinkerException {
 }
 
 class ProductUnavailableException extends TinkerException {
-  ProductUnavailableException(String message)
-    : super(message, 'PRODUCT_UNAVAILABLE');
+  ProductUnavailableException(String message, {this.productId})
+      : super(message, 'PRODUCT_UNAVAILABLE');
+
+  final String? productId;
+}
+
+class NothingToReplaceException extends TinkerException {
+  NothingToReplaceException(String message, {this.productId})
+      : super(message, 'NOTHING_TO_REPLACE');
+
+  final String? productId;
+}
+
+class UnverifiedTransactionException extends TinkerException {
+  UnverifiedTransactionException(String message)
+      : super(message, 'UNVERIFIED_TRANSACTION');
 }
 
 class PackageNotFoundException extends TinkerException {
   PackageNotFoundException(String message)
-    : super(message, 'PACKAGE_NOT_FOUND');
+      : super(message, 'PACKAGE_NOT_FOUND');
 }
 
 class LoginRequiredException extends TinkerException {
@@ -115,17 +106,19 @@ class LoginRequiredException extends TinkerException {
 
 class UseStoreBillingException extends TinkerException {
   UseStoreBillingException(String message)
-    : super(message, 'USE_STORE_BILLING');
+      : super(message, 'USE_STORE_BILLING');
 }
 
 class WalletNotSupportedException extends TinkerException {
   WalletNotSupportedException(String message)
-    : super(message, 'WALLET_NOT_SUPPORTED');
+      : super(message, 'WALLET_NOT_SUPPORTED');
 }
 
 class BillingUnavailableException extends TinkerException {
-  BillingUnavailableException(String message)
-    : super(message, 'BILLING_UNAVAILABLE');
+  BillingUnavailableException(String message, {this.responseCode})
+      : super(message, 'BILLING_UNAVAILABLE');
+
+  final int? responseCode;
 }
 
 Map<String, dynamic> _asMap(Object? value) =>

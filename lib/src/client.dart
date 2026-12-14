@@ -12,10 +12,10 @@ class TinkerClient {
     String? baseUrl,
     String? paywallBaseUrl,
     http.Client? httpClient,
-  }) : baseUrl = _resolveBaseUrl(publicKey, baseUrl),
-       paywallBaseUrl = _resolvePaywallBaseUrl(paywallBaseUrl),
-       _ownsHttp = httpClient == null,
-       _http = httpClient ?? http.Client();
+  })  : baseUrl = _resolveBaseUrl(publicKey, baseUrl),
+        paywallBaseUrl = _resolvePaywallBaseUrl(paywallBaseUrl),
+        _ownsHttp = httpClient == null,
+        _http = httpClient ?? http.Client();
 
   static const productionBaseUrl = 'https://api.tinkerpayments.com';
   static const sandboxBaseUrl = 'https://sandbox-api.tinkerpayments.com';
@@ -35,12 +35,8 @@ class TinkerClient {
       CustomerInfo.fromJson(await _request('GET', 'client/customer'));
 
   Future<EntitlementStatus> getEntitlement(String identifier) async =>
-      EntitlementStatus.fromJson(
-        await _request(
-          'GET',
-          'client/entitlements/${Uri.encodeComponent(identifier)}',
-        ),
-      );
+      EntitlementStatus.fromJson(await _request(
+          'GET', 'client/entitlements/${Uri.encodeComponent(identifier)}'));
 
   Future<bool> isEntitled(String identifier) async =>
       (await getEntitlement(identifier)).isActive;
@@ -49,25 +45,18 @@ class TinkerClient {
       CustomerOfferings.fromJson(await _request('GET', 'client/offerings'));
 
   Future<CustomerInfo> setAttributes(Map<String, String?> attributes) async =>
-      CustomerInfo.fromJson(
-        await _request('POST', 'client/attributes', {'attributes': attributes}),
-      );
+      CustomerInfo.fromJson(await _request(
+          'POST', 'client/attributes', {'attributes': attributes}));
 
-  Future<String> paywallUrl({
-    required String returnUrl,
-    String? offering,
-  }) async {
+  Future<String> paywallUrl(
+      {required String returnUrl, String? offering}) async {
     final token = await _currentToken();
-    return Uri.parse('$paywallBaseUrl/paywall')
-        .replace(
-          queryParameters: {
-            'pk': publicKey,
-            'token': token,
-            'return_url': returnUrl,
-            if (offering != null && offering.isNotEmpty) 'offering': offering,
-          },
-        )
-        .toString();
+    return Uri.parse('$paywallBaseUrl/paywall').replace(queryParameters: {
+      'pk': publicKey,
+      'token': token,
+      'return_url': returnUrl,
+      if (offering != null && offering.isNotEmpty) 'offering': offering,
+    }).toString();
   }
 
   void close() {
@@ -83,9 +72,7 @@ class TinkerClient {
       rethrow;
     } catch (error) {
       throw NetworkException(
-        'Failed to communicate with Tinker API: $error',
-        error,
-      );
+          'Failed to communicate with Tinker API: $error', error);
     }
   }
 
@@ -94,9 +81,7 @@ class TinkerClient {
       final token = await Future.sync(getCustomerToken);
       if (token.isEmpty) {
         throw TinkerException(
-          'Customer token must not be empty',
-          'INVALID_TOKEN',
-        );
+            'Customer token must not be empty', 'INVALID_TOKEN');
       }
       _token = token;
       return token;
@@ -117,11 +102,7 @@ class TinkerClient {
   }
 
   Future<JsonMap> _send(
-    String method,
-    String path,
-    JsonMap? body,
-    String token,
-  ) async {
+      String method, String path, JsonMap? body, String token) async {
     final request = http.Request(method, Uri.parse('$baseUrl/$path'))
       ..headers.addAll({
         'X-Public-Key': publicKey,
@@ -132,41 +113,33 @@ class TinkerClient {
     if (body != null && body.isNotEmpty) request.body = jsonEncode(body);
 
     try {
-      final response = await http.Response.fromStream(
-        await _http.send(request),
-      );
+      final response =
+          await http.Response.fromStream(await _http.send(request));
       final text = utf8.decode(response.bodyBytes);
       Object? result;
       try {
         result = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
       } on FormatException {
         if (response.statusCode >= 400) {
-          throw ApiException.from(
-            'Unknown error',
-            status: response.statusCode,
-            headers: response.headers,
-          );
+          throw ApiException.from('Unknown error',
+              status: response.statusCode, headers: response.headers);
         }
         rethrow;
       }
 
       if (response.statusCode >= 400) {
-        throw ApiException.from(
-          _errorMessage(result),
-          status: response.statusCode,
-          details: result,
-          headers: response.headers,
-        );
+        throw ApiException.from(_errorMessage(result),
+            status: response.statusCode,
+            details: result,
+            headers: response.headers);
       }
 
       if (result is JsonMap && result.containsKey('success')) {
         if (result['success'] == false) {
-          throw ApiException.from(
-            _errorMessage(result),
-            status: response.statusCode,
-            details: result,
-            headers: response.headers,
-          );
+          throw ApiException.from(_errorMessage(result),
+              status: response.statusCode,
+              details: result,
+              headers: response.headers);
         }
         final data = result['data'];
         return data is JsonMap ? data : {};
@@ -177,9 +150,7 @@ class TinkerClient {
       rethrow;
     } catch (error) {
       throw NetworkException(
-        'Failed to communicate with Tinker API: $error',
-        error,
-      );
+          'Failed to communicate with Tinker API: $error', error);
     }
   }
 
@@ -203,14 +174,12 @@ class TinkerClient {
   static String _resolveBaseUrl(String publicKey, String? override) {
     if (!publicKey.startsWith('pk_')) {
       throw TinkerException(
-        'publicKey must start with pk_',
-        'INVALID_PUBLIC_KEY',
-      );
+          'publicKey must start with pk_', 'INVALID_PUBLIC_KEY');
     }
     var url = override == null || override.trim().isEmpty
         ? (publicKey.startsWith('pk_test_')
-              ? sandboxBaseUrl
-              : productionBaseUrl)
+            ? sandboxBaseUrl
+            : productionBaseUrl)
         : override;
     url = url.replaceFirst(RegExp(r'/+$'), '');
     return url.endsWith(_apiVersionPath) ? url : '$url$_apiVersionPath';

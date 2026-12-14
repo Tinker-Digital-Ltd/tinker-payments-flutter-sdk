@@ -167,23 +167,23 @@ void main() {
 
   test('test store package is available with its test price', () async {
     reply = (_) => {
-      'current_offering_identifier': 'default',
-      'offerings': [
-        {
-          'identifier': 'default',
-          'display_name': 'Default',
-          'packages': [
+          'current_offering_identifier': 'default',
+          'offerings': [
             {
-              'identifier': 'monthly',
-              'offering_identifier': 'default',
-              'store_price': r'$4.99',
-              'is_available': true,
-              'product': {'id': 'p1', 'price': 4.99},
+              'identifier': 'default',
+              'display_name': 'Default',
+              'packages': [
+                {
+                  'identifier': 'monthly',
+                  'offering_identifier': 'default',
+                  'store_price': r'$4.99',
+                  'is_available': true,
+                  'product': {'id': 'p1', 'price': 4.99},
+                },
+              ],
             },
           ],
-        },
-      ],
-    };
+        };
     final package = (await Tinker.offerings()).offerings.single.packages.single;
     expect(package.isAvailable, isTrue);
     expect(package.storePrice, r'$4.99');
@@ -299,6 +299,29 @@ void main() {
     reply = (_) => null;
     await Tinker.showManageSubscriptions();
     expect(calls.last.method, 'showManageSubscriptions');
+    expect(calls.last.arguments, isNull);
+    final package =
+        CustomerOfferings.fromJson(_offerings).offerings.single.packages.first;
+    await Tinker.showManageSubscriptions(package: package);
+    expect(calls.last.arguments, {'offering': 'default', 'package': 'monthly'});
+  });
+
+  test('presentPaywall sends the offering and returns customer info', () async {
+    reply = (_) => _info;
+    final info = await Tinker.presentPaywall(offering: 'default');
+    expect(calls.single.method, 'presentPaywall');
+    expect(calls.single.arguments, {'offering': 'default'});
+    expect(info.externalCustomerId, 'c1');
+  });
+
+  test('non subscription transactions carry isSandbox', () {
+    final info = CustomerInfo.fromJson({
+      ..._info,
+      'non_subscription_transactions': [
+        {'id': 't1', 'is_sandbox': true},
+      ],
+    });
+    expect(info.nonSubscriptionTransactions.single.isSandbox, isTrue);
   });
 
   test('token provider round trip', () async {
@@ -322,10 +345,10 @@ void main() {
   group('errors', () {
     Future<Object> thrown(String code, {Object? details}) async {
       reply = (_) => throw PlatformException(
-        code: code,
-        message: 'native message',
-        details: details,
-      );
+            code: code,
+            message: 'native message',
+            details: details,
+          );
       try {
         await Tinker.customerInfo();
       } catch (error) {
@@ -341,14 +364,14 @@ void main() {
           'status': 429,
           'code': 'RATE_LIMIT_EXCEEDED',
           'request_id': 'req_1',
-          'retry_after': 30.0,
+          'retry_after': 30,
         },
       ) as ApiException;
       expect(error.message, 'native message');
       expect(error.httpStatus, 429);
       expect(error.errorCode, 'RATE_LIMIT_EXCEEDED');
       expect(error.requestId, 'req_1');
-      expect(error.retryAfter, '30.0');
+      expect(error.retryAfter, '30');
     });
 
     test('typed errors', () async {
@@ -377,6 +400,28 @@ void main() {
       );
     });
 
+    test('new codes and details are kept', () async {
+      final unavailable = await thrown(
+        'PRODUCT_UNAVAILABLE',
+        details: {'product_id': 'com.acme.pro'},
+      ) as ProductUnavailableException;
+      expect(unavailable.productId, 'com.acme.pro');
+      final replace = await thrown(
+        'NOTHING_TO_REPLACE',
+        details: {'product_id': 'old'},
+      ) as NothingToReplaceException;
+      expect(replace.productId, 'old');
+      expect(
+        await thrown('UNVERIFIED_TRANSACTION'),
+        isA<UnverifiedTransactionException>(),
+      );
+      final billing = await thrown(
+        'BILLING_UNAVAILABLE',
+        details: {'response_code': 3},
+      ) as BillingUnavailableException;
+      expect(billing.responseCode, 3);
+    });
+
     test('unknown codes become TinkerException with the native code', () async {
       final error = await thrown('NO_ACTIVITY') as TinkerException;
       expect(error.code, 'NO_ACTIVITY');
@@ -398,6 +443,24 @@ void main() {
     expect(Tinker.customerInfoUpdates.isBroadcast, isTrue);
     final info = await Tinker.customerInfoUpdates.first;
     expect(info.externalCustomerId, 'c1');
+    messenger.setMockStreamHandler(events, null);
+  });
+
+  test('customerInfoUpdates maps stream errors', () async {
+    const events = EventChannel('tinker_payments/customer_info');
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(
+        onListen: (arguments, sink) {
+          sink.error(code: 'NETWORK_ERROR', message: 'offline');
+          sink.endOfStream();
+        },
+      ),
+    );
+    await expectLater(
+      Tinker.customerInfoUpdates,
+      emitsError(isA<NetworkException>()),
+    );
     messenger.setMockStreamHandler(events, null);
   });
 }

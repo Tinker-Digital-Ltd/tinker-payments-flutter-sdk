@@ -101,6 +101,8 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
             return try paymentResultMap(await tinker.pay(await findPackage(args), method: method, details: paymentDetails))
         case "cancelSubscription":
             return try plain(await tinker.cancelSubscription(id: args["id"] as? String ?? ""))
+        case "presentPaywall":
+            return try plain(await tinker.presentPaywall(offering: args["offering"] as? String))
         case "showManageSubscriptions":
             try await tinker.showManageSubscriptions()
             return nil
@@ -151,21 +153,23 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         }
         guard let error = error as? TinkerError else {
             let message = (error as? BridgeError)?.message ?? error.localizedDescription
-            return FlutterError(code: "TINKER_ERROR", message: message, details: nil)
+            return FlutterError(code: error is BridgeError ? "TOKEN_PROVIDER_ERROR" : "TINKER_ERROR", message: message, details: nil)
         }
         let message = error.localizedDescription
         switch error {
         case .network: return FlutterError(code: "NETWORK_ERROR", message: message, details: nil)
         case .api(let code, _, let status, let requestID, let retryAfter):
-            let details: [String: Any] = ["status": status, "code": code, "request_id": requestID, "retry_after": retryAfter]
+            let details: [String: Any] = ["status": status, "code": code, "request_id": requestID, "retry_after": retryAfter.map { Int($0) }]
                 .compactMapValues { $0 }
             return FlutterError(code: "API_ERROR", message: message, details: details)
         case .notConfigured: return FlutterError(code: "NOT_CONFIGURED", message: message, details: nil)
-        case .productUnavailable: return FlutterError(code: "PRODUCT_UNAVAILABLE", message: message, details: nil)
+        case .productUnavailable(let productID, _):
+            return FlutterError(code: "PRODUCT_UNAVAILABLE", message: message, details: productID.map { ["product_id": $0] })
         case .loginRequired: return FlutterError(code: "LOGIN_REQUIRED", message: message, details: nil)
         case .useStoreBilling: return FlutterError(code: "USE_STORE_BILLING", message: message, details: nil)
         case .walletNotSupported: return FlutterError(code: "WALLET_NOT_SUPPORTED", message: message, details: nil)
-        case .unverifiedTransaction, .store: return FlutterError(code: "BILLING_UNAVAILABLE", message: message, details: nil)
+        case .unverifiedTransaction: return FlutterError(code: "UNVERIFIED_TRANSACTION", message: message, details: nil)
+        case .store: return FlutterError(code: "BILLING_UNAVAILABLE", message: message, details: nil)
         }
     }
 }

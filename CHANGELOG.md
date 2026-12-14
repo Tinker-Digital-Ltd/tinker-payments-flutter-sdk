@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `Tinker.presentPaywall({offering})` opens Tinker's hosted paywall and returns the refreshed `CustomerInfo`.
+- `Tinker.showManageSubscriptions({package})` opens the subscription of a package on Android.
+- New exceptions `NothingToReplaceException` and `UnverifiedTransactionException`. `ProductUnavailableException.productId` and `BillingUnavailableException.responseCode` are filled. Android `IllegalArgumentException` and token provider failures arrive as `INVALID_ARGUMENT` and `TOKEN_PROVIDER_ERROR` instead of `TINKER_ERROR`.
+- `retryAfter` on `ApiException` now arrives on Android too, as whole seconds.
+- `customerInfoUpdates` emits `TinkerException` errors instead of `PlatformException`.
+- `NonSubscriptionTransaction.isSandbox`.
 - Apple Pay and Google Pay sheets through `paymentMethods` and `pay`. New optional `applePayMerchantId` on `Tinker.configure` (iOS only).
 - Test store: with a `pk_test_` key, packages without a store product are available with their test price and `purchase` shows a native test dialog. No Dart changes.
 

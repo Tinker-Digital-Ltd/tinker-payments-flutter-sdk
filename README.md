@@ -60,7 +60,9 @@ final info = await Tinker.restorePurchases();
 
 `logInWithTokenProvider` is not persisted: call it again after every launch.
 
-On Android, `purchase(package, replacing: oldPackage, replacementMode: ReplacementMode.withTimeProration)` switches plans; iOS ignores both. `Tinker.showManageSubscriptions()` opens the store's subscription management.
+On Android, `purchase(package, replacing: oldPackage, replacementMode: ReplacementMode.withTimeProration)` switches plans; iOS ignores both. `Tinker.showManageSubscriptions()` opens the store's subscription management; pass `package:` to open that subscription on Android (iOS ignores it).
+
+`Tinker.presentPaywall(offering: 'default')` opens Tinker's hosted paywall (in a Custom Tab on Android, an in-app browser sheet on iOS) and returns the refreshed `CustomerInfo` when the customer comes back. Omit `offering` for the current one. Needs `logIn`; purchases there are paid with Tinker Pay.
 
 ## Purchases vs Tinker Pay
 
@@ -94,8 +96,13 @@ All extend `TinkerException` (`message`, `code`). The messages come from the nat
 
 - `ApiException` (`httpStatus`, `errorCode`, `requestId`, `retryAfter`), `FeatureNotSupportedException`
 - `NetworkException`
-- `NotConfiguredException`, `ProductUnavailableException`, `LoginRequiredException`, `UseStoreBillingException`, `WalletNotSupportedException`, `BillingUnavailableException`
-- Other native failures arrive as a plain `TinkerException` with the native code (for example `NO_ACTIVITY` when an Android purchase has no foreground Activity).
+- `NotConfiguredException`, `LoginRequiredException`, `UseStoreBillingException`, `WalletNotSupportedException`, `PackageNotFoundException`
+- `ProductUnavailableException` (`productId`)
+- `BillingUnavailableException` (`responseCode`, Android: Play's `BillingResponseCode`)
+- `NothingToReplaceException` (`productId`, Android: `replacing` is not owned), `UnverifiedTransactionException` (iOS: StoreKit could not verify the transaction)
+- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (an Android call has no foreground Activity), `TOKEN_PROVIDER_ERROR` (the token provider failed), `INVALID_ARGUMENT` (Android).
+
+`customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in seconds on both platforms.
 
 ## Example
 

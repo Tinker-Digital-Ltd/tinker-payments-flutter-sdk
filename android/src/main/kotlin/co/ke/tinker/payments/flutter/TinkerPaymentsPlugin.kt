@@ -7,6 +7,7 @@ import co.ke.tinker.payments.android.BillingUnavailableError
 import co.ke.tinker.payments.android.LogLevel
 import co.ke.tinker.payments.android.LoginRequiredError
 import co.ke.tinker.payments.android.NetworkError
+import co.ke.tinker.payments.android.NothingToReplaceError
 import co.ke.tinker.payments.android.NotConfiguredError
 import co.ke.tinker.payments.android.Package
 import co.ke.tinker.payments.android.PackageNotFoundError
@@ -35,6 +36,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private class NoActivityError : Exception("This call needs a foreground Activity, but the app has none right now.")
+
+private class TokenProviderError(message: String) : Exception(message)
 
 class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     private lateinit var channel: MethodChannel
@@ -144,9 +147,10 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
         }
         "cancelSubscription" -> Tinker.cancelSubscription(call.argument<String>("id")!!).toJson()
         "showManageSubscriptions" -> {
-            Tinker.showManageSubscriptions(requireActivity())
+            Tinker.showManageSubscriptions(requireActivity(), (call.arguments as? Map<*, *>)?.let { packageFor(it) })
             null
         }
+        "presentPaywall" -> Tinker.presentPaywall(requireActivity(), call.argument("offering"), null).toJson()
         else -> throw NotImplementedError(call.method)
     }
 
@@ -160,8 +164,8 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
             channel.invokeMethod("tokenProvider", null, object : MethodChannel.Result {
                 override fun success(result: Any?) = continuation.resume(result as String)
                 override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) =
-                    continuation.resumeWithException(IllegalStateException(errorMessage ?: errorCode))
-                override fun notImplemented() = continuation.resumeWithException(IllegalStateException("tokenProvider is not set"))
+                    continuation.resumeWithException(TokenProviderError(errorMessage ?: errorCode))
+                override fun notImplemented() = continuation.resumeWithException(TokenProviderError("tokenProvider is not set"))
             })
         }
     }
@@ -170,15 +174,18 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
         val message = e.message
         when (e) {
             is NetworkError -> report("NETWORK_ERROR", message, null)
-            is ApiError -> report("API_ERROR", message, mapOf("status" to e.httpStatus, "code" to e.code, "request_id" to e.requestId))
+            is ApiError -> report("API_ERROR", message, mapOf("status" to e.httpStatus, "code" to e.code, "request_id" to e.requestId, "retry_after" to e.retryAfter))
             is NotConfiguredError -> report("NOT_CONFIGURED", message, null)
             is PackageNotFoundError -> report("PACKAGE_NOT_FOUND", message, null)
-            is ProductUnavailableError -> report("PRODUCT_UNAVAILABLE", message, null)
+            is ProductUnavailableError -> report("PRODUCT_UNAVAILABLE", message, mapOf("product_id" to e.productId))
+            is NothingToReplaceError -> report("NOTHING_TO_REPLACE", message, mapOf("product_id" to e.productId))
             is LoginRequiredError -> report("LOGIN_REQUIRED", message, null)
             is UseStoreBillingError -> report("USE_STORE_BILLING", message, null)
             is WalletNotSupportedError -> report("WALLET_NOT_SUPPORTED", message, null)
             is BillingUnavailableError -> report("BILLING_UNAVAILABLE", message, mapOf("response_code" to e.responseCode))
             is NoActivityError -> report("NO_ACTIVITY", message, null)
+            is TokenProviderError -> report("TOKEN_PROVIDER_ERROR", message, null)
+            is IllegalArgumentException -> report("INVALID_ARGUMENT", message, null)
             else -> report("TINKER_ERROR", message ?: e.toString(), null)
         }
     }

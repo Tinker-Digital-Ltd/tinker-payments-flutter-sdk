@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import 'errors.dart';
 import 'models.dart';
 
-/// The outcome of [Tinker.purchase].
 sealed class PurchaseResult {
   const PurchaseResult();
 }
@@ -23,7 +24,6 @@ final class PurchasePending extends PurchaseResult {
   const PurchasePending();
 }
 
-/// The outcome of [Tinker.pay].
 sealed class PaymentResult {
   const PaymentResult();
 }
@@ -65,7 +65,15 @@ class Tinker {
   /// Emits whenever the customer's info changes: purchases, restores, renewals and refreshes.
   static Stream<CustomerInfo> get customerInfoUpdates => _updates
       .receiveBroadcastStream()
-      .map((event) => CustomerInfo.fromJson(_plain(event)));
+      .map((event) => CustomerInfo.fromJson(_plain(event)))
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (error, stackTrace, sink) => sink.addError(
+            error is PlatformException ? _exceptionFor(error) : error,
+            stackTrace,
+          ),
+        ),
+      );
 
   /// Starts the SDK with an anonymous customer. [logLevel] defaults to debug in debug builds.
   /// [applePayMerchantId] turns on Apple Pay on iOS and is ignored on Android.
@@ -74,12 +82,13 @@ class Tinker {
     String? baseUrl,
     LogLevel? logLevel,
     String? applePayMerchantId,
-  }) => _call<void>('configure', {
-    'publicKey': publicKey,
-    'baseUrl': baseUrl,
-    'logLevel': logLevel?.name,
-    'applePayMerchantId': applePayMerchantId,
-  });
+  }) =>
+      _call<void>('configure', {
+        'publicKey': publicKey,
+        'baseUrl': baseUrl,
+        'logLevel': logLevel?.name,
+        'applePayMerchantId': applePayMerchantId,
+      });
 
   /// Signs in with a customer token minted by your backend.
   static Future<CustomerInfo> logIn(String customerToken) =>
@@ -131,8 +140,8 @@ class Tinker {
     );
     return switch (result['type']) {
       'success' => PurchaseSuccess(
-        CustomerInfo.fromJson(_plain(result['customer_info'])),
-      ),
+          CustomerInfo.fromJson(_plain(result['customer_info'])),
+        ),
       'pending' => const PurchasePending(),
       _ => const PurchaseCancelled(),
     };
@@ -177,8 +186,8 @@ class Tinker {
     );
     return switch (result['type']) {
       'success' => PaymentSuccess(
-        CustomerInfo.fromJson(_plain(result['customer_info'])),
-      ),
+          CustomerInfo.fromJson(_plain(result['customer_info'])),
+        ),
       'pending' => PaymentPending(result['payment_id'] as String),
       'failed' => PaymentFailed(result['status'] as String),
       _ => const PaymentCancelled(),
@@ -189,14 +198,21 @@ class Tinker {
   static Future<CustomerInfo> cancelSubscription(String id) =>
       _info('cancelSubscription', {'id': id});
 
-  /// Opens the store's subscription management.
-  static Future<void> showManageSubscriptions() =>
-      _call<void>('showManageSubscriptions');
+  /// Opens the store's subscription management, for [package]'s subscription on Android. iOS ignores [package].
+  static Future<void> showManageSubscriptions({OfferingPackage? package}) =>
+      _call<void>(
+        'showManageSubscriptions',
+        package == null ? null : _target(package),
+      );
+
+  /// Opens Tinker's hosted paywall for [offering] (the current one when null) and returns the refreshed customer info when the customer comes back. Needs a signed-in customer.
+  static Future<CustomerInfo> presentPaywall({String? offering}) =>
+      _info('presentPaywall', {'offering': offering});
 
   static Map<String, Object?> _target(OfferingPackage package) => {
-    'offering': package.offeringIdentifier,
-    'package': package.identifier,
-  };
+        'offering': package.offeringIdentifier,
+        'package': package.identifier,
+      };
 
   static Future<Object?> _onNativeCall(MethodCall call) async {
     final provider = _tokenProvider;
@@ -227,12 +243,13 @@ class Tinker {
       value is Map ? _deep(value) as JsonMap : {};
 
   static Object? _deep(Object? value) => switch (value) {
-    Map() => {
-      for (final entry in value.entries) '${entry.key}': _deep(entry.value),
-    },
-    List() => [for (final item in value) _deep(item)],
-    _ => value,
-  };
+        Map() => {
+            for (final entry in value.entries)
+              '${entry.key}': _deep(entry.value),
+          },
+        List() => [for (final item in value) _deep(item)],
+        _ => value,
+      };
 
   static TinkerException _exceptionFor(PlatformException error) {
     final message = error.message ?? error.code;
@@ -240,26 +257,37 @@ class Tinker {
     return switch (error.code) {
       'NETWORK_ERROR' => NetworkException(message, error),
       'API_ERROR' => ApiException.from(
-        message,
-        status: details['status'] as int?,
-        details: {
-          'error': {
-            'code': details['code'],
-            'request_id': details['request_id'],
+          message,
+          status: details['status'] as int?,
+          details: {
+            'error': {
+              'code': details['code'],
+              'request_id': details['request_id'],
+            },
           },
-        },
-        headers: {
-          if (details['retry_after'] != null)
-            'retry-after': '${details['retry_after']}',
-        },
-      ),
+          headers: {
+            if (details['retry_after'] != null)
+              'retry-after': '${details['retry_after']}',
+          },
+        ),
       'NOT_CONFIGURED' => NotConfiguredException(message),
-      'PRODUCT_UNAVAILABLE' => ProductUnavailableException(message),
+      'PRODUCT_UNAVAILABLE' => ProductUnavailableException(
+          message,
+          productId: details['product_id'] as String?,
+        ),
+      'NOTHING_TO_REPLACE' => NothingToReplaceException(
+          message,
+          productId: details['product_id'] as String?,
+        ),
+      'UNVERIFIED_TRANSACTION' => UnverifiedTransactionException(message),
       'PACKAGE_NOT_FOUND' => PackageNotFoundException(message),
       'LOGIN_REQUIRED' => LoginRequiredException(message),
       'USE_STORE_BILLING' => UseStoreBillingException(message),
       'WALLET_NOT_SUPPORTED' => WalletNotSupportedException(message),
-      'BILLING_UNAVAILABLE' => BillingUnavailableException(message),
+      'BILLING_UNAVAILABLE' => BillingUnavailableException(
+          message,
+          responseCode: details['response_code'] as int?,
+        ),
       _ => TinkerException(message, error.code),
     };
   }
