@@ -15,7 +15,7 @@ dependencies:
       url: https://github.com/Tinker-Digital-Ltd/tinker-payments-flutter-sdk.git
 ```
 
-The plugin depends on `TinkerPayments ~> 0.2` (CocoaPods) and `co.ke.tinker:payments-android:0.2.0`. Those native SDKs must be published, or your app must resolve them another way:
+The plugin depends on `TinkerPayments ~> 0.2` (CocoaPods) and `ke.co.tinker:payments-android:0.2.2`. Those native SDKs must be published, or your app must resolve them another way:
 
 - iOS: add `pod 'TinkerPayments', :path => '<path to tinker-payments-ios-sdk>'` to the `Runner` target in your `Podfile`.
 - Android: run `./gradlew :payments-android:publishToMavenLocal` in the native SDK and add `mavenLocal()` to `allprojects { repositories { ... } }` in `android/build.gradle`.
