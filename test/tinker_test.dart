@@ -165,6 +165,30 @@ void main() {
     expect(packages[1].isAvailable, isFalse);
   });
 
+  test('test store package is available with its test price', () async {
+    reply = (_) => {
+      'current_offering_identifier': 'default',
+      'offerings': [
+        {
+          'identifier': 'default',
+          'display_name': 'Default',
+          'packages': [
+            {
+              'identifier': 'monthly',
+              'offering_identifier': 'default',
+              'store_price': r'$4.99',
+              'is_available': true,
+              'product': {'id': 'p1', 'price': 4.99},
+            },
+          ],
+        },
+      ],
+    };
+    final package = (await Tinker.offerings()).offerings.single.packages.single;
+    expect(package.isAvailable, isTrue);
+    expect(package.storePrice, r'$4.99');
+  });
+
   test('setAttributes sends nulls to delete', () async {
     reply = (_) => _info;
     await Tinker.setAttributes({'plan': 'beta', 'old': null});

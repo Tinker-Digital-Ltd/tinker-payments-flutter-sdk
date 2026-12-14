@@ -42,6 +42,10 @@ Tinker.customerInfoUpdates.listen((info) => update(info));
 
 A package the store did not return is listed with `isAvailable == false`.
 
+### Test store
+
+With a `pk_test_` key, a package the store has no product for is available (`isAvailable == true`, `storePrice` is the Tinker price) and `Tinker.purchase` shows a native "Test purchase" dialog (purchase, fail, cancel). Fail throws `BillingUnavailableException`, cancel returns `PurchaseCancelled`. It works in a simulator or emulator with no store setup. Sandbox only: `pk_live_` keys never use it.
+
 ## Identifying customers
 
 Without a call the customer is anonymous. To tie purchases to your users, mint a customer token on your backend and call:

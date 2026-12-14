@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Apple Pay and Google Pay sheets through `paymentMethods` and `pay`. New optional `applePayMerchantId` on `Tinker.configure` (iOS only).
+- Test store: with a `pk_test_` key, packages without a store product are available with their test price and `purchase` shows a native test dialog. No Dart changes.
 
 ## 0.2.0
 
