@@ -74,14 +74,14 @@ final result = await Tinker.pay(methods.first,
     package: package, details: const PaymentDetails(phone: '254712345678'));    // or productId: '...'
 switch (result) {
   case PaymentSuccess(:final customerInfo): unlock(customerInfo);
-  case PaymentPending(:final paymentId): break;   // check customerInfo() later
+  case PaymentPending(:final paymentId): break;   // still waiting; check customerInfo() later
   case PaymentCancelled(): break;
   case PaymentFailed(:final status): show(status);
 }
 await Tinker.cancelSubscription(subscriptionPaymentId);   // Tinker-billed subscriptions only
 ```
 
-`method.fields` lists what to collect for `PaymentDetails`.
+`method.fields` lists what to collect for `PaymentDetails`. Only `success`, `captured` and `partially_refunded` return `PaymentSuccess`. `authorised` (funds held, no access yet) and any status the native SDK does not know keep waiting, so a wait that ends on them returns `PaymentPending`. `failed`, `expired`, `cancelled`, `blocked`, `refunded` and `reversed` return `PaymentFailed`. Starting a payment retries a 5xx, 408, 429, 202 or network error up to 5 times with the same idempotency key, waiting for `Retry-After` (1 to 30 s). Mobile money waits up to two minutes for the customer to confirm.
 
 ### Apple Pay and Google Pay
 
@@ -100,8 +100,8 @@ All extend `TinkerException` (`message`, `code`). The messages come from the nat
 - `ProductUnavailableException` (`productId`)
 - `BillingUnavailableException` (`responseCode`, Android: Play's `BillingResponseCode`)
 - `NothingToReplaceException` (`productId`, Android: `replacing` is not owned), `UnverifiedTransactionException` (iOS: StoreKit could not verify the transaction)
-- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (both platforms, `httpStatus` 0): another sheet (payment page, paywall, Apple Pay) is showing; wait for it to close.
-- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (no foreground Activity on Android, no key window on iOS), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
+- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (both platforms, `httpStatus` 0): another sheet (payment page, paywall, Apple Pay, test-store dialog) is showing; wait for it to close.
+- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (nothing to present from: no foreground or a finishing Activity on Android, no key window on iOS, test-store dialog included; the native `PRESENTATION_UNAVAILABLE` arrives as this one), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
 
 `customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in whole seconds, rounded up, on both platforms (a string).
 

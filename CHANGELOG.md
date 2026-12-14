@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The native `PRESENTATION_UNAVAILABLE` (no window, or a finishing Activity) arrives as `TinkerException` with code `NO_ACTIVITY`, like the plugin's own guard.
+- Documented the final payment statuses: `authorised` and unknown statuses keep waiting (`PaymentPending` on timeout), `partially_refunded` is paid.
 - `customerInfoUpdates` replays the latest value once to a late listener, on both platforms.
 - `configure` with other options for the same key re-attaches the token provider; another key, `logIn(token)` and `logOut` drop it.
 - iOS: `logOut` throws before `configure`; `presentPaywall` and `pay` (redirect, wallet) fail with `NO_ACTIVITY` when there is no key window; a pending token request fails at once when the engine detaches (Android too).
