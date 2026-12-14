@@ -53,5 +53,5 @@ kotlin {
 }
 
 dependencies {
-    implementation("ke.co.tinker:payments-android:0.2.2")
+    implementation("ke.co.tinker:payments-android:0.2.4")
 }
