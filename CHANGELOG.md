@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `customerInfoUpdates` is one shared stream: a second listener no longer silently ends the first.
+- Packages parsed from an `Offering` take its identifier when they carry none, so `purchase` finds them natively.
+- Android: an unknown method is answered as not implemented instead of crashing the app; any thrown error is reported to Dart. A token provider that does not answer fails after 30 seconds on both platforms. iOS: the update subscription ends with the plugin.
 - `Tinker.presentPaywall({offering})` opens Tinker's hosted paywall and returns the refreshed `CustomerInfo`.
 - `Tinker.showManageSubscriptions({package})` opens the subscription of a package on Android.
 - New exceptions `NothingToReplaceException` and `UnverifiedTransactionException`. `ProductUnavailableException.productId` and `BillingUnavailableException.responseCode` are filled. Android `IllegalArgumentException` and token provider failures arrive as `INVALID_ARGUMENT` and `TOKEN_PROVIDER_ERROR` instead of `TINKER_ERROR`.

@@ -100,7 +100,8 @@ All extend `TinkerException` (`message`, `code`). The messages come from the nat
 - `ProductUnavailableException` (`productId`)
 - `BillingUnavailableException` (`responseCode`, Android: Play's `BillingResponseCode`)
 - `NothingToReplaceException` (`productId`, Android: `replacing` is not owned), `UnverifiedTransactionException` (iOS: StoreKit could not verify the transaction)
-- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (an Android call has no foreground Activity), `TOKEN_PROVIDER_ERROR` (the token provider failed), `INVALID_ARGUMENT` (Android).
+- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (iOS): another sheet (payment page, paywall, Apple Pay) is showing; wait for it to close.
+- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (an Android call has no foreground Activity), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
 
 `customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in seconds on both platforms.
 

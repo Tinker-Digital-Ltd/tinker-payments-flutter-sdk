@@ -158,8 +158,12 @@ class Offering {
         displayName = _string(json['display_name']) ?? '',
         metadata =
             json['metadata'] is JsonMap ? json['metadata'] as JsonMap : null,
-        packages =
-            _maps(json['packages']).map(OfferingPackage.fromJson).toList();
+        packages = _maps(json['packages'])
+            .map((package) => OfferingPackage.fromJson({
+                  'offering_identifier': json['identifier'],
+                  ...package,
+                }))
+            .toList();
 
   final String identifier;
   final String displayName;

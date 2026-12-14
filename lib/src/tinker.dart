@@ -63,7 +63,7 @@ class Tinker {
   static Future<String> Function()? _tokenProvider;
 
   /// Emits whenever the customer's info changes: purchases, restores, renewals and refreshes.
-  static Stream<CustomerInfo> get customerInfoUpdates => _updates
+  static final Stream<CustomerInfo> customerInfoUpdates = _updates
       .receiveBroadcastStream()
       .map((event) => CustomerInfo.fromJson(_plain(event)))
       .transform(

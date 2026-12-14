@@ -6,6 +6,13 @@ private struct BridgeError: Error {
     let message: String
 }
 
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func claim() -> Bool { lock.withLock { defer { done = true }; return !done } }
+}
+
 private struct PackageNotFound: Error {
     let offering: String
     let identifier: String
@@ -35,6 +42,10 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
                 result(Self.flutterError(error))
             }
         }
+    }
+
+    deinit {
+        updates?.cancel()
     }
 
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
@@ -122,15 +133,22 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
 
     private static func fetchToken(_ channel: FlutterMethodChannel) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
+            let once = Once()
+            let finish: @Sendable (Result<String, Error>) -> Void = { result in
+                if once.claim() { continuation.resume(with: result) }
+            }
             DispatchQueue.main.async {
                 channel.invokeMethod("tokenProvider", arguments: nil) { value in
                     if let token = value as? String {
-                        continuation.resume(returning: token)
+                        finish(.success(token))
                     } else {
                         let reason = (value as? FlutterError)?.message ?? "The token provider did not return a token."
-                        continuation.resume(throwing: BridgeError(message: reason))
+                        finish(.failure(BridgeError(message: reason)))
                     }
                 }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                finish(.failure(BridgeError(message: "The token provider did not answer in 30 seconds.")))
             }
         }
     }

@@ -189,6 +189,30 @@ void main() {
     expect(package.storePrice, r'$4.99');
   });
 
+  test('packages without an offering identifier take the offering\'s',
+      () async {
+    final offerings = CustomerOfferings.fromJson({
+      'current_offering_identifier': 'default',
+      'offerings': [
+        {
+          'identifier': 'default',
+          'display_name': 'Default',
+          'packages': [
+            {
+              'identifier': 'monthly',
+              'product': {'id': 'p1'}
+            },
+          ],
+        },
+      ],
+    });
+    final package = offerings.offerings.single.packages.single;
+    expect(package.offeringIdentifier, 'default');
+    reply = (_) => {'type': 'cancelled'};
+    await Tinker.purchase(package);
+    expect(calls.single.arguments['offering'], 'default');
+  });
+
   test('setAttributes sends nulls to delete', () async {
     reply = (_) => _info;
     await Tinker.setAttributes({'plan': 'beta', 'old': null});
@@ -436,7 +460,6 @@ void main() {
       MockStreamHandler.inline(
         onListen: (arguments, sink) {
           sink.success(_info);
-          sink.endOfStream();
         },
       ),
     );
@@ -453,7 +476,6 @@ void main() {
       MockStreamHandler.inline(
         onListen: (arguments, sink) {
           sink.error(code: 'NETWORK_ERROR', message: 'offline');
-          sink.endOfStream();
         },
       ),
     );
@@ -461,6 +483,39 @@ void main() {
       Tinker.customerInfoUpdates,
       emitsError(isA<NetworkException>()),
     );
+    messenger.setMockStreamHandler(events, null);
+  });
+
+  test('two listeners share one native subscription and both get events',
+      () async {
+    const events = EventChannel('tinker_payments/customer_info');
+    var listens = 0;
+    var cancels = 0;
+    MockStreamHandlerEventSink? native;
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(
+        onListen: (arguments, sink) {
+          listens++;
+          native = sink;
+        },
+        onCancel: (arguments) => cancels++,
+      ),
+    );
+    final first = <CustomerInfo>[];
+    final second = <CustomerInfo>[];
+    final a = Tinker.customerInfoUpdates.listen(first.add);
+    final b = Tinker.customerInfoUpdates.listen(second.add);
+    await Future<void>.delayed(Duration.zero);
+    native!.success(_info);
+    await Future<void>.delayed(Duration.zero);
+    expect(listens, 1);
+    expect([first.length, second.length], [1, 1]);
+    await a.cancel();
+    expect(cancels, 0);
+    await b.cancel();
+    await Future<void>.delayed(Duration.zero);
+    expect(cancels, 1);
     messenger.setMockStreamHandler(events, null);
   });
 }

@@ -32,12 +32,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private class NoActivityError : Exception("This call needs a foreground Activity, but the app has none right now.")
 
 private class TokenProviderError(message: String) : Exception(message)
+
+private const val TOKEN_TIMEOUT_MS = 30_000L
 
 class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     private lateinit var channel: MethodChannel
@@ -81,7 +84,9 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
                 result.success(dispatch(call))
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: NotImplementedError) {
+                result.notImplemented()
+            } catch (e: Throwable) {
                 fail(e, result::error)
             }
         }
@@ -93,7 +98,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
                 Tinker.customerInfoUpdates.collect { sink.success(it.toJson()) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 fail(e, sink::error)
             }
         }
@@ -157,20 +162,22 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     private fun requireActivity() = activity ?: throw NoActivityError()
 
     private suspend fun packageFor(target: Map<*, *>): Package =
-        Tinker.packageFor(target["offering"] as String, target["package"] as String)
+        Tinker.packageFor(target["offering"] as? String ?: "", target["package"] as? String ?: "")
 
-    private suspend fun fetchToken(): String = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
-            channel.invokeMethod("tokenProvider", null, object : MethodChannel.Result {
-                override fun success(result: Any?) = continuation.resume(result as String)
-                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) =
-                    continuation.resumeWithException(TokenProviderError(errorMessage ?: errorCode))
-                override fun notImplemented() = continuation.resumeWithException(TokenProviderError("tokenProvider is not set"))
-            })
+    private suspend fun fetchToken(): String = withTimeoutOrNull(TOKEN_TIMEOUT_MS) {
+        withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { continuation ->
+                channel.invokeMethod("tokenProvider", null, object : MethodChannel.Result {
+                    override fun success(result: Any?) = continuation.resume(result as String)
+                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) =
+                        continuation.resumeWithException(TokenProviderError(errorMessage ?: errorCode))
+                    override fun notImplemented() = continuation.resumeWithException(TokenProviderError("tokenProvider is not set"))
+                })
+            }
         }
-    }
+    } ?: throw TokenProviderError("The token provider did not answer in ${TOKEN_TIMEOUT_MS / 1000} seconds.")
 
-    private fun fail(e: Exception, report: (String, String?, Any?) -> Unit) {
+    private fun fail(e: Throwable, report: (String, String?, Any?) -> Unit) {
         val message = e.message
         when (e) {
             is NetworkError -> report("NETWORK_ERROR", message, null)
