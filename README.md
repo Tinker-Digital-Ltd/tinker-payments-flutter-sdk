@@ -37,7 +37,7 @@ if (await Tinker.isEntitled('pro')) unlock();
 
 ```dart
 Text(package.isAvailable ? package.storePrice! : 'Unavailable');
-Tinker.customerInfoUpdates.listen((info) => update(info));
+Tinker.customerInfoUpdates.listen((info) => update(info));   // a late listener also gets the latest value once
 ```
 
 A package the store did not return is listed with `isAvailable == false`.
@@ -58,7 +58,7 @@ await Tinker.setAttributes({'email': 'a@b.c', 'old': null});          // needs l
 final info = await Tinker.restorePurchases();
 ```
 
-`logInWithTokenProvider` is not persisted: call it again after every launch.
+`logInWithTokenProvider` is not persisted: call it again after every launch. `configure` with the same options does nothing. With other options for the same key (base URL, log level, merchant ID) the native SDK is rebuilt and the plugin attaches the last provider again; with another key the customer is a new one and the provider is dropped. `logIn(token)` and `logOut` also drop it.
 
 On Android, `purchase(package, replacing: oldPackage, replacementMode: ReplacementMode.withTimeProration)` switches plans; iOS ignores both. `Tinker.showManageSubscriptions()` opens the store's subscription management; pass `package:` to open that subscription on Android (iOS ignores it).
 
@@ -100,10 +100,10 @@ All extend `TinkerException` (`message`, `code`). The messages come from the nat
 - `ProductUnavailableException` (`productId`)
 - `BillingUnavailableException` (`responseCode`, Android: Play's `BillingResponseCode`)
 - `NothingToReplaceException` (`productId`, Android: `replacing` is not owned), `UnverifiedTransactionException` (iOS: StoreKit could not verify the transaction)
-- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (iOS): another sheet (payment page, paywall, Apple Pay) is showing; wait for it to close.
-- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (an Android call has no foreground Activity), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
+- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (both platforms, `httpStatus` 0): another sheet (payment page, paywall, Apple Pay) is showing; wait for it to close.
+- Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (no foreground Activity on Android, no key window on iOS), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
 
-`customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in seconds on both platforms.
+`customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in whole seconds, rounded up, on both platforms (a string).
 
 ## Example
 

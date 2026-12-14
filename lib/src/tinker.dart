@@ -61,9 +61,11 @@ class Tinker {
   static const _updates = EventChannel('tinker_payments/customer_info');
 
   static Future<String> Function()? _tokenProvider;
+  static List<String?>? _options;
+  static int _listeners = 0;
+  static CustomerInfo? _latest;
 
-  /// Emits whenever the customer's info changes: purchases, restores, renewals and refreshes.
-  static final Stream<CustomerInfo> customerInfoUpdates = _updates
+  static final Stream<CustomerInfo> _events = _updates
       .receiveBroadcastStream()
       .map((event) => CustomerInfo.fromJson(_plain(event)))
       .transform(
@@ -75,24 +77,72 @@ class Tinker {
         ),
       );
 
+  /// Emits whenever the customer's info changes: purchases, restores, renewals and refreshes.
+  /// A listener added later also gets the latest value once. One native subscription serves all listeners.
+  static final Stream<CustomerInfo> customerInfoUpdates =
+      Stream<CustomerInfo>.multi((controller) {
+    final replay = _listeners++ > 0 ? _latest : null;
+    if (replay != null) controller.add(replay);
+    final subscription = _events.listen(
+      (info) {
+        _latest = info;
+        controller.add(info);
+      },
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+    controller.onCancel = () {
+      if (--_listeners == 0) _latest = null;
+      return subscription.cancel();
+    };
+  }, isBroadcast: true);
+
   /// Starts the SDK with an anonymous customer. [logLevel] defaults to debug in debug builds.
   /// [applePayMerchantId] turns on Apple Pay on iOS and is ignored on Android.
+  /// Calling it again with the same options does nothing. With other options for the same key the
+  /// native SDK is rebuilt and the token provider last given to [logInWithTokenProvider] is attached
+  /// again; with another key the customer is a new one and the provider is dropped.
   static Future<void> configure(
     String publicKey, {
     String? baseUrl,
     LogLevel? logLevel,
     String? applePayMerchantId,
-  }) =>
-      _call<void>('configure', {
-        'publicKey': publicKey,
-        'baseUrl': baseUrl,
-        'logLevel': logLevel?.name,
-        'applePayMerchantId': applePayMerchantId,
-      });
+  }) async {
+    final options = [publicKey, baseUrl, logLevel?.name, applePayMerchantId];
+    await _call<void>('configure', {
+      'publicKey': publicKey,
+      'baseUrl': baseUrl,
+      'logLevel': logLevel?.name,
+      'applePayMerchantId': applePayMerchantId,
+    });
+    final previous = _options;
+    _options = options;
+    if (previous == null || _sameOptions(previous, options)) return;
+    if (previous.first != publicKey) {
+      _latest = null;
+      _tokenProvider = null;
+    } else if (_tokenProvider != null) {
+      try {
+        await _info('logInWithTokenProvider');
+      } on TinkerException {
+        // The provider stays set; the next call that needs a token reports the failure.
+      }
+    }
+  }
+
+  static bool _sameOptions(List<String?> a, List<String?> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   /// Signs in with a customer token minted by your backend.
-  static Future<CustomerInfo> logIn(String customerToken) =>
-      _info('logIn', {'customerToken': customerToken});
+  static Future<CustomerInfo> logIn(String customerToken) async {
+    final info = await _info('logIn', {'customerToken': customerToken});
+    _tokenProvider = null;
+    return info;
+  }
 
   /// Signs in with a provider the native SDK calls whenever it needs a token.
   /// Call it again after every app launch.
@@ -105,7 +155,11 @@ class Tinker {
   }
 
   /// Forgets the signed-in customer and continues as a new anonymous customer.
-  static Future<void> logOut() => _call<void>('logOut');
+  static Future<void> logOut() async {
+    await _call<void>('logOut');
+    _tokenProvider = null;
+    _latest = null;
+  }
 
   static Future<CustomerInfo> customerInfo() => _info('customerInfo');
 

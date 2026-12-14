@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `customerInfoUpdates` replays the latest value once to a late listener, on both platforms.
+- `configure` with other options for the same key re-attaches the token provider; another key, `logIn(token)` and `logOut` drop it.
+- iOS: `logOut` throws before `configure`; `presentPaywall` and `pay` (redirect, wallet) fail with `NO_ACTIVITY` when there is no key window; a pending token request fails at once when the engine detaches (Android too).
 - `customerInfoUpdates` is one shared stream: a second listener no longer silently ends the first.
 - Packages parsed from an `Offering` take its identifier when they carry none, so `purchase` finds them natively.
 - Android: an unknown method is answered as not implemented instead of crashing the app; any thrown error is reported to Dart. A token provider that does not answer fails after 30 seconds on both platforms. iOS: the update subscription ends with the plugin.

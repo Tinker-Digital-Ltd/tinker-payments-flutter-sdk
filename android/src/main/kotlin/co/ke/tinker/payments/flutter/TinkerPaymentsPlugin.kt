@@ -23,6 +23,8 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +51,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activity: Activity? = null
     private var updates: Job? = null
+    private val pendingTokens = mutableSetOf<CancellableContinuation<String>>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -59,6 +62,8 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
+        pendingTokens.toList().forEach { if (it.isActive) it.resumeWithException(TokenProviderError("The Flutter engine was detached.")) }
+        pendingTokens.clear()
         scope.cancel()
     }
 
@@ -115,7 +120,10 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
             null
         }
         "logIn" -> Tinker.logIn(call.argument<String>("customerToken")!!).toJson()
-        "logInWithTokenProvider" -> Tinker.logIn { fetchToken() }.toJson()
+        "logInWithTokenProvider" -> {
+            val plugin = WeakReference(this)
+            Tinker.logIn { plugin.get()?.fetchToken() ?: throw TokenProviderError("The Flutter engine was detached.") }.toJson()
+        }
         "logOut" -> {
             Tinker.logOut()
             null
@@ -167,11 +175,21 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     private suspend fun fetchToken(): String = withTimeoutOrNull(TOKEN_TIMEOUT_MS) {
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
+                pendingTokens += continuation
+                continuation.invokeOnCancellation { pendingTokens -= continuation }
                 channel.invokeMethod("tokenProvider", null, object : MethodChannel.Result {
-                    override fun success(result: Any?) = continuation.resume(result as String)
-                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) =
-                        continuation.resumeWithException(TokenProviderError(errorMessage ?: errorCode))
-                    override fun notImplemented() = continuation.resumeWithException(TokenProviderError("tokenProvider is not set"))
+                    override fun success(result: Any?) {
+                        pendingTokens -= continuation
+                        if (continuation.isActive) continuation.resume(result as String)
+                    }
+                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                        pendingTokens -= continuation
+                        if (continuation.isActive) continuation.resumeWithException(TokenProviderError(errorMessage ?: errorCode))
+                    }
+                    override fun notImplemented() {
+                        pendingTokens -= continuation
+                        if (continuation.isActive) continuation.resumeWithException(TokenProviderError("tokenProvider is not set"))
+                    }
                 })
             }
         }

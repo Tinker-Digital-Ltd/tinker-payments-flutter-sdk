@@ -518,4 +518,74 @@ void main() {
     expect(cancels, 1);
     messenger.setMockStreamHandler(events, null);
   });
+
+  test(
+      'a late listener gets the latest customer info once, then every update once',
+      () async {
+    const events = EventChannel('tinker_payments/customer_info');
+    MockStreamHandlerEventSink? native;
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(onListen: (arguments, sink) => native = sink),
+    );
+    final first = <String>[];
+    final late = <String>[];
+    final a = Tinker.customerInfoUpdates
+        .listen((i) => first.add(i.externalCustomerId));
+    await Future<void>.delayed(Duration.zero);
+    native!.success(_info);
+    await Future<void>.delayed(Duration.zero);
+    final b = Tinker.customerInfoUpdates
+        .listen((i) => late.add(i.externalCustomerId));
+    native!.success({..._info, 'external_customer_id': 'c2'});
+    await Future<void>.delayed(Duration.zero);
+    expect(first, ['c1', 'c2']);
+    expect(late, ['c1', 'c2']);
+    await a.cancel();
+    await b.cancel();
+    await Future<void>.delayed(Duration.zero);
+    messenger.setMockStreamHandler(events, null);
+  });
+
+  test('changed options re-attach the token provider, a changed key drops it',
+      () async {
+    reply = (_) => _info;
+    await Tinker.configure('pk_test_1');
+    await Tinker.logInWithTokenProvider(() async => 't');
+    calls.clear();
+    await Tinker.configure('pk_test_1');
+    expect(calls.map((c) => c.method), ['configure']);
+    calls.clear();
+    await Tinker.configure('pk_test_1', baseUrl: 'http://localhost:8080');
+    expect(calls.map((c) => c.method), ['configure', 'logInWithTokenProvider']);
+    calls.clear();
+    await Tinker.configure('pk_test_2', baseUrl: 'http://localhost:8080');
+    await Tinker.configure('pk_test_2');
+    expect(calls.map((c) => c.method), ['configure', 'configure']);
+    await Tinker.logOut();
+  });
+
+  test('a plain logIn drops the provider so a rebuild does not bring it back',
+      () async {
+    reply = (_) => _info;
+    await Tinker.configure('pk_test_3');
+    await Tinker.logInWithTokenProvider(() async => 't');
+    await Tinker.logIn('tok');
+    calls.clear();
+    await Tinker.configure('pk_test_3', logLevel: LogLevel.debug);
+    expect(calls.map((c) => c.method), ['configure']);
+  });
+
+  test('a second sheet is an api error with its code and a zero status',
+      () async {
+    reply = (_) => throw PlatformException(
+          code: 'API_ERROR',
+          message: 'Another Tinker sheet is already showing.',
+          details: {'status': 0, 'code': 'PRESENTATION_IN_PROGRESS'},
+        );
+    final error = await Tinker.presentPaywall()
+        .then<Object>((_) => 0, onError: (Object e) => e) as ApiException;
+    expect(
+        [error.errorCode, error.httpStatus], ['PRESENTATION_IN_PROGRESS', 0]);
+  });
 }

@@ -1,5 +1,6 @@
 import Flutter
 import Foundation
+import UIKit
 import TinkerPayments
 
 private struct BridgeError: Error {
@@ -13,6 +14,8 @@ private final class Once: @unchecked Sendable {
     func claim() -> Bool { lock.withLock { defer { done = true }; return !done } }
 }
 
+private struct NoWindow: Error {}
+
 private struct PackageNotFound: Error {
     let offering: String
     let identifier: String
@@ -21,6 +24,8 @@ private struct PackageNotFound: Error {
 public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     private let channel: FlutterMethodChannel
     private var updates: Task<Void, Never>?
+    private let lock = NSLock()
+    private var pendingTokens: [UUID: (Result<String, Error>) -> Void] = [:]
 
     init(channel: FlutterMethodChannel) {
         self.channel = channel
@@ -32,6 +37,14 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         registrar.addMethodCallDelegate(instance, channel: channel)
         FlutterEventChannel(name: "tinker_payments/customer_info", binaryMessenger: registrar.messenger())
             .setStreamHandler(instance)
+    }
+
+    public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        let pending = lock.withLock { () -> [(Result<String, Error>) -> Void] in
+            defer { pendingTokens = [:] }
+            return Array(pendingTokens.values)
+        }
+        pending.forEach { $0(.failure(BridgeError(message: "The Flutter engine was detached."))) }
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -78,9 +91,12 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         case "logIn":
             return try plain(await tinker.logIn(customerToken: args["customerToken"] as? String ?? ""))
         case "logInWithTokenProvider":
-            return try plain(await tinker.logIn(tokenProvider: { [channel] in try await Self.fetchToken(channel) }))
+            return try plain(await tinker.logIn(tokenProvider: { [weak self] in
+                guard let self else { throw BridgeError(message: "The Flutter engine was detached.") }
+                return try await self.fetchToken()
+            }))
         case "logOut":
-            await tinker.logOut()
+            try await tinker.logOut()
             return nil
         case "customerInfo":
             return try plain(await tinker.customerInfo())
@@ -106,6 +122,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
             let paymentDetails = PaymentDetails(
                 phone: details["phone"] as? String, email: details["email"] as? String,
                 name: details["name"] as? String, country: details["country"] as? String)
+            if method.completes != "await_customer" { try requireWindow() }
             if let productId = args["productId"] as? String {
                 return try paymentResultMap(await tinker.pay(productID: productId, method: method, details: paymentDetails))
             }
@@ -113,6 +130,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         case "cancelSubscription":
             return try plain(await tinker.cancelSubscription(id: args["id"] as? String ?? ""))
         case "presentPaywall":
+            try requireWindow()
             return try plain(await tinker.presentPaywall(offering: args["offering"] as? String))
         case "showManageSubscriptions":
             try await tinker.showManageSubscriptions()
@@ -131,13 +149,22 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         return package
     }
 
-    private static func fetchToken(_ channel: FlutterMethodChannel) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
+    private func requireWindow() throws {
+        let hasKeyWindow = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).contains { $0.isKeyWindow }
+        if !hasKeyWindow { throw NoWindow() }
+    }
+
+    private func fetchToken() async throws -> String {
+        let id = UUID()
+        return try await withCheckedThrowingContinuation { continuation in
             let once = Once()
-            let finish: @Sendable (Result<String, Error>) -> Void = { result in
+            let finish: @Sendable (Result<String, Error>) -> Void = { [weak self] result in
+                self?.lock.withLock { _ = self?.pendingTokens.removeValue(forKey: id) }
                 if once.claim() { continuation.resume(with: result) }
             }
-            DispatchQueue.main.async {
+            lock.withLock { pendingTokens[id] = finish }
+            DispatchQueue.main.async { [channel] in
                 channel.invokeMethod("tokenProvider", arguments: nil) { value in
                     if let token = value as? String {
                         finish(.success(token))
@@ -163,6 +190,9 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
     }
 
     private static func flutterError(_ error: Error) -> FlutterError {
+        if error is NoWindow {
+            return FlutterError(code: "NO_ACTIVITY", message: "There is no foreground window to show this on. Call this while the app is in the foreground.", details: nil)
+        }
         if let missing = error as? PackageNotFound {
             return FlutterError(
                 code: "PACKAGE_NOT_FOUND",
@@ -177,7 +207,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         switch error {
         case .network: return FlutterError(code: "NETWORK_ERROR", message: message, details: nil)
         case .api(let code, _, let status, let requestID, let retryAfter):
-            let details: [String: Any] = ["status": status, "code": code, "request_id": requestID, "retry_after": retryAfter.map { Int($0) }]
+            let details: [String: Any] = ["status": status, "code": code, "request_id": requestID, "retry_after": retryAfter.map { Int($0.rounded(.up)) }]
                 .compactMapValues { $0 }
             return FlutterError(code: "API_ERROR", message: message, details: details)
         case .notConfigured: return FlutterError(code: "NOT_CONFIGURED", message: message, details: nil)
