@@ -19,12 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ['3.4.0', 'stable']
+        channel: ['stable']
     steps:
       - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
         with:
-          sdk: ${{ matrix.sdk }}
-      - run: dart pub get
-      - run: dart analyze --fatal-infos
-      - run: dart test
+          channel: ${{ matrix.channel }}
+      - run: flutter pub get
+      - run: flutter analyze --fatal-infos
+      - run: flutter test

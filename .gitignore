@@ -4,3 +4,5 @@ pubspec.lock
 .packages
 *.iml
 .idea/
+.flutter-plugins-dependencies
+Podfile.lock

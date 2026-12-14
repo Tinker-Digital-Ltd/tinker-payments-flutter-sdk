@@ -72,6 +72,34 @@ class InvalidPayloadException extends TinkerException {
       : super(message, 'INVALID_PAYLOAD', null, details);
 }
 
+class NotConfiguredException extends TinkerException {
+  NotConfiguredException(String message) : super(message, 'NOT_CONFIGURED');
+}
+
+class ProductUnavailableException extends TinkerException {
+  ProductUnavailableException(String message)
+      : super(message, 'PRODUCT_UNAVAILABLE');
+}
+
+class LoginRequiredException extends TinkerException {
+  LoginRequiredException(String message) : super(message, 'LOGIN_REQUIRED');
+}
+
+class UseStoreBillingException extends TinkerException {
+  UseStoreBillingException(String message)
+      : super(message, 'USE_STORE_BILLING');
+}
+
+class WalletNotSupportedException extends TinkerException {
+  WalletNotSupportedException(String message)
+      : super(message, 'WALLET_NOT_SUPPORTED');
+}
+
+class BillingUnavailableException extends TinkerException {
+  BillingUnavailableException(String message)
+      : super(message, 'BILLING_UNAVAILABLE');
+}
+
 Map<String, dynamic> _asMap(Object? value) =>
     value is Map<String, dynamic> ? value : const {};
 

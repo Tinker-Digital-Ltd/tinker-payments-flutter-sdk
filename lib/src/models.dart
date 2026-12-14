@@ -74,7 +74,8 @@ class CustomerInfo {
             _maps(json['non_subscription_transactions'])
                 .map(NonSubscriptionTransaction.fromJson)
                 .toList(),
-        attributes = _map(json['attributes']);
+        attributes = _map(json['attributes']),
+        appAccountToken = _string(json['app_account_token']);
 
   final String externalCustomerId;
   final List<String> aliases;
@@ -87,6 +88,7 @@ class CustomerInfo {
   final DateTime? latestExpirationDate;
   final List<NonSubscriptionTransaction> nonSubscriptionTransactions;
   final JsonMap attributes;
+  final String? appAccountToken;
 
   static Map<String, EntitlementStatus> _entitlements(Object? value) => {
         for (final entry in _map(value).entries)
@@ -120,11 +122,21 @@ class OfferingPackage {
   OfferingPackage.fromJson(JsonMap json)
       : identifier = _string(json['identifier']) ?? '',
         billingPeriod = _string(json['billing_period']),
-        product = Product.fromJson(_map(json['product']));
+        product = Product.fromJson(_map(json['product'])),
+        offeringIdentifier = _string(json['offering_identifier']),
+        storePrice = _string(json['store_price']),
+        isAvailable = json['is_available'] != false;
 
   final String identifier;
   final String? billingPeriod;
   final Product product;
+  final String? offeringIdentifier;
+
+  /// The store's localised price, such as `$4.99`. Null without a native store or when the store has no product.
+  final String? storePrice;
+
+  /// False when the store did not return the product; the package cannot be bought.
+  final bool isAvailable;
 }
 
 class Offering {
@@ -164,3 +176,71 @@ class CustomerOfferings {
   final List<Offering> offerings;
   final OfferingExperiment? experiment;
 }
+
+class PaymentField {
+  PaymentField.fromJson(JsonMap json)
+      : name = _string(json['name']) ?? '',
+        required = json['required'] == true;
+
+  /// `email`, `phone`, `name` or `country`: collect it and pass it in [PaymentDetails].
+  final String name;
+  final bool required;
+
+  JsonMap toJson() => {'name': name, 'required': required};
+}
+
+/// A Tinker Pay method returned by `Tinker.paymentMethods`.
+class PaymentMethod {
+  PaymentMethod.fromJson(JsonMap json)
+      : method = _string(json['method']) ?? '',
+        name = _string(json['name']) ?? '',
+        fields = _maps(json['fields']).map(PaymentField.fromJson).toList(),
+        completes = _string(json['completes']) ?? '';
+
+  /// The code sent to Tinker, such as `checkout`, `card`, `mobile_money` or `bank`.
+  final String method;
+  final String name;
+  final List<PaymentField> fields;
+
+  /// `redirect`, `await_customer` or `wallet`.
+  final String completes;
+
+  JsonMap toJson() => {
+        'method': method,
+        'name': name,
+        'fields': [for (final field in fields) field.toJson()],
+        'completes': completes,
+      };
+}
+
+/// What the customer enters for a method's fields. Missing values fall back to the customer's saved email and phone.
+class PaymentDetails {
+  const PaymentDetails({this.phone, this.email, this.name, this.country});
+
+  final String? phone;
+  final String? email;
+  final String? name;
+  final String? country;
+
+  JsonMap toJson() => {
+        'phone': phone,
+        'email': email,
+        'name': name,
+        'country': country,
+      };
+}
+
+/// How Google Play charges and times a switch between plans. Android only.
+enum ReplacementMode {
+  withTimeProration('WITH_TIME_PRORATION'),
+  chargeProratedPrice('CHARGE_PRORATED_PRICE'),
+  withoutProration('WITHOUT_PRORATION'),
+  chargeFullPrice('CHARGE_FULL_PRICE'),
+  deferred('DEFERRED');
+
+  const ReplacementMode(this.wire);
+
+  final String wire;
+}
+
+enum LogLevel { off, error, debug }
