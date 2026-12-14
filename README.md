@@ -63,7 +63,7 @@ On Android, `purchase(package, replacing: oldPackage, replacementMode: Replaceme
 App Store and Google Play rules require `Tinker.purchase` for digital goods and services used in the app. Use Tinker Pay (cards, mobile money, bank) for physical goods and services, or for digital products only where the merchant allowed it in Purchase rules; otherwise `pay` throws `UseStoreBillingException`. The plugin never picks for you. Tinker Pay needs a signed-in customer.
 
 ```dart
-final methods = await Tinker.paymentMethods(currency: 'KES', country: 'KE');   // Android needs a currency
+final methods = await Tinker.paymentMethods(currency: 'KES', country: 'KE');   // currency is optional
 final result = await Tinker.pay(methods.first,
     package: package, details: const PaymentDetails(phone: '254712345678'));    // or productId: '...'
 switch (result) {

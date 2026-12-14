@@ -6,9 +6,13 @@ private struct BridgeError: Error {
     let message: String
 }
 
+private struct PackageNotFound: Error {
+    let offering: String
+    let identifier: String
+}
+
 public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     private let channel: FlutterMethodChannel
-    private var packages: [String: Package] = [:]
     private var updates: Task<Void, Never>?
 
     init(channel: FlutterMethodChannel) {
@@ -36,7 +40,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
         updates = Task { @MainActor in
             for await info in Tinker.shared.customerInfoUpdates {
-                if let map = try? customerInfoMap(info) { events(map) }
+                if let map = try? plain(info) { events(map) }
             }
         }
         return nil
@@ -60,32 +64,30 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
                 logLevel: Self.logLevel(args["logLevel"] as? String))
             return nil
         case "logIn":
-            return try customerInfoMap(await tinker.logIn(customerToken: args["customerToken"] as? String ?? ""))
+            return try plain(await tinker.logIn(customerToken: args["customerToken"] as? String ?? ""))
         case "logInWithTokenProvider":
-            return try customerInfoMap(await tinker.logIn(tokenProvider: { [channel] in try await Self.fetchToken(channel) }))
+            return try plain(await tinker.logIn(tokenProvider: { [channel] in try await Self.fetchToken(channel) }))
         case "logOut":
             await tinker.logOut()
             return nil
         case "customerInfo":
-            return try customerInfoMap(await tinker.customerInfo())
+            return try plain(await tinker.customerInfo())
         case "entitlement":
             return try plain(await tinker.entitlement(args["id"] as? String ?? ""))
         case "isEntitled":
             return try await tinker.isEntitled(args["id"] as? String ?? "")
         case "offerings":
-            let offerings = try await tinker.offerings()
-            cache(offerings)
-            return try offeringsMap(offerings)
+            return try plain(await tinker.offerings())
         case "setAttributes":
             let attributes = (args["attributes"] as? [String: Any] ?? [:]).mapValues { $0 as? String }
-            return try customerInfoMap(await tinker.setAttributes(attributes))
+            return try plain(await tinker.setAttributes(attributes))
         case "purchase":
             return try purchaseResultMap(await tinker.purchase(await findPackage(args)))
         case "restorePurchases":
-            return try customerInfoMap(await tinker.restorePurchases())
+            return try plain(await tinker.restorePurchases())
         case "paymentMethods":
             return try await tinker.paymentMethods(currency: args["currency"] as? String, country: args["country"] as? String)
-                .map(paymentMethodMap)
+                .map(plain)
         case "pay":
             let method = try paymentMethodFrom(args["method"] as? [String: Any] ?? [:])
             let details = args["details"] as? [String: Any] ?? [:]
@@ -97,7 +99,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
             }
             return try paymentResultMap(await tinker.pay(await findPackage(args), method: method, details: paymentDetails))
         case "cancelSubscription":
-            return try customerInfoMap(await tinker.cancelSubscription(id: args["id"] as? String ?? ""))
+            return try plain(await tinker.cancelSubscription(id: args["id"] as? String ?? ""))
         case "showManageSubscriptions":
             try await tinker.showManageSubscriptions()
             return nil
@@ -106,19 +108,11 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         }
     }
 
-    private func cache(_ offerings: CustomerOfferings) {
-        packages = [:]
-        for offering in offerings.offerings {
-            for package in offering.packages { packages["\(offering.identifier)/\(package.identifier)"] = package }
-        }
-    }
-
     private func findPackage(_ args: [String: Any]) async throws -> Package {
-        let key = "\(args["offering"] as? String ?? "")/\(args["package"] as? String ?? "")"
-        if let package = packages[key] { return package }
-        cache(try await Tinker.shared.offerings())
-        guard let package = packages[key] else {
-            throw BridgeError(message: "Package \(key) is not in the current offerings.")
+        let offering = args["offering"] as? String ?? ""
+        let identifier = args["package"] as? String ?? ""
+        guard let package = try await Tinker.shared.package(offering: offering, identifier: identifier) else {
+            throw PackageNotFound(offering: offering, identifier: identifier)
         }
         return package
     }
@@ -148,6 +142,12 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
     }
 
     private static func flutterError(_ error: Error) -> FlutterError {
+        if let missing = error as? PackageNotFound {
+            return FlutterError(
+                code: "PACKAGE_NOT_FOUND",
+                message: "No package '\(missing.identifier)' in offering '\(missing.offering)'. Check the identifiers of the offering in the Tinker dashboard.",
+                details: nil)
+        }
         guard let error = error as? TinkerError else {
             let message = (error as? BridgeError)?.message ?? error.localizedDescription
             return FlutterError(code: "TINKER_ERROR", message: message, details: nil)

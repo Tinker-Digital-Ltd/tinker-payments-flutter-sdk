@@ -4,12 +4,12 @@ import android.app.Activity
 import android.content.Context
 import co.ke.tinker.payments.android.ApiError
 import co.ke.tinker.payments.android.BillingUnavailableError
-import co.ke.tinker.payments.android.CustomerOfferings
 import co.ke.tinker.payments.android.LogLevel
 import co.ke.tinker.payments.android.LoginRequiredError
 import co.ke.tinker.payments.android.NetworkError
 import co.ke.tinker.payments.android.NotConfiguredError
 import co.ke.tinker.payments.android.Package
+import co.ke.tinker.payments.android.PackageNotFoundError
 import co.ke.tinker.payments.android.PaymentDetails
 import co.ke.tinker.payments.android.ProductUnavailableError
 import co.ke.tinker.payments.android.ReplacementMode
@@ -41,7 +41,6 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     private lateinit var events: EventChannel
     private lateinit var context: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val packages = HashMap<String, Package>()
     private var activity: Activity? = null
     private var updates: Job? = null
 
@@ -88,7 +87,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
     override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
         updates = scope.launch {
             try {
-                Tinker.customerInfoUpdates.collect { sink.success(customerInfoMap(it)) }
+                Tinker.customerInfoUpdates.collect { sink.success(it.toJson()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,31 +102,31 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
 
     private suspend fun dispatch(call: MethodCall): Any? = when (call.method) {
         "configure" -> {
-            val level = call.argument<String>("logLevel")?.let { if (it == "debug") LogLevel.DEBUG else LogLevel.OFF }
+            val level = call.argument<String>("logLevel")?.let { LogLevel.valueOf(it.uppercase()) }
             Tinker.configure(context, call.argument<String>("publicKey")!!, call.argument("baseUrl"), level)
             null
         }
-        "logIn" -> customerInfoMap(Tinker.logIn(call.argument<String>("customerToken")!!))
-        "logInWithTokenProvider" -> customerInfoMap(Tinker.logIn { fetchToken() })
+        "logIn" -> Tinker.logIn(call.argument<String>("customerToken")!!).toJson()
+        "logInWithTokenProvider" -> Tinker.logIn { fetchToken() }.toJson()
         "logOut" -> {
             Tinker.logOut()
             null
         }
-        "customerInfo" -> customerInfoMap(Tinker.customerInfo())
-        "entitlement" -> entitlementMap(Tinker.entitlement(call.argument<String>("id")!!))
+        "customerInfo" -> Tinker.customerInfo().toJson()
+        "entitlement" -> Tinker.entitlement(call.argument<String>("id")!!).toJson()
         "isEntitled" -> Tinker.isEntitled(call.argument<String>("id")!!)
-        "offerings" -> Tinker.offerings().also { cache(it) }.let(::offeringsMap)
-        "setAttributes" -> customerInfoMap(Tinker.setAttributes(call.argument<Map<String, String?>>("attributes")!!))
+        "offerings" -> Tinker.offerings().toJson()
+        "setAttributes" -> Tinker.setAttributes(call.argument<Map<String, String?>>("attributes")!!).toJson()
         "purchase" -> purchaseResultMap(
             Tinker.purchase(
                 requireActivity(),
-                findPackage(call.arguments as Map<*, *>),
-                call.argument<Map<*, *>>("replacing")?.let { findPackage(it) },
+                packageFor(call.arguments as Map<*, *>),
+                call.argument<Map<*, *>>("replacing")?.let { packageFor(it) },
                 ReplacementMode.valueOf(call.argument<String>("replacementMode")!!),
             ),
         )
-        "restorePurchases" -> customerInfoMap(Tinker.restorePurchases())
-        "paymentMethods" -> Tinker.paymentMethods(call.argument<String>("currency") ?: throw IllegalArgumentException("currency is required on Android."), call.argument("country")).map(::paymentMethodMap)
+        "restorePurchases" -> Tinker.restorePurchases().toJson()
+        "paymentMethods" -> Tinker.paymentMethods(call.argument("currency"), call.argument("country")).map { it.toJson() }
         "pay" -> {
             val method = paymentMethodFrom(call.argument<Map<*, *>>("method")!!)
             val details = call.argument<Map<String, String?>>("details")!!.let {
@@ -139,11 +138,11 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
                 if (productId != null) {
                     Tinker.pay(activity, productId, method, details)
                 } else {
-                    Tinker.pay(activity, findPackage(call.arguments as Map<*, *>), method, details)
+                    Tinker.pay(activity, packageFor(call.arguments as Map<*, *>), method, details)
                 },
             )
         }
-        "cancelSubscription" -> customerInfoMap(Tinker.cancelSubscription(call.argument<String>("id")!!))
+        "cancelSubscription" -> Tinker.cancelSubscription(call.argument<String>("id")!!).toJson()
         "showManageSubscriptions" -> {
             Tinker.showManageSubscriptions(requireActivity())
             null
@@ -153,19 +152,8 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
 
     private fun requireActivity() = activity ?: throw NoActivityError()
 
-    private fun cache(offerings: CustomerOfferings) {
-        packages.clear()
-        for (offering in offerings.offerings) {
-            for (pkg in offering.packages) packages["${offering.identifier}/${pkg.identifier}"] = pkg
-        }
-    }
-
-    private suspend fun findPackage(target: Map<*, *>): Package {
-        val key = "${target["offering"]}/${target["package"]}"
-        packages[key]?.let { return it }
-        cache(Tinker.offerings())
-        return packages[key] ?: throw IllegalArgumentException("Package $key is not in the current offerings.")
-    }
+    private suspend fun packageFor(target: Map<*, *>): Package =
+        Tinker.packageFor(target["offering"] as String, target["package"] as String)
 
     private suspend fun fetchToken(): String = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { continuation ->
@@ -184,6 +172,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
             is NetworkError -> report("NETWORK_ERROR", message, null)
             is ApiError -> report("API_ERROR", message, mapOf("status" to e.httpStatus, "code" to e.code, "request_id" to e.requestId))
             is NotConfiguredError -> report("NOT_CONFIGURED", message, null)
+            is PackageNotFoundError -> report("PACKAGE_NOT_FOUND", message, null)
             is ProductUnavailableError -> report("PRODUCT_UNAVAILABLE", message, null)
             is LoginRequiredError -> report("LOGIN_REQUIRED", message, null)
             is UseStoreBillingError -> report("USE_STORE_BILLING", message, null)
