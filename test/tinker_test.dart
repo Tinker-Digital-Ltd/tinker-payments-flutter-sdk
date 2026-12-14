@@ -17,6 +17,7 @@ const _info = {
   'non_subscription_transactions': <Object>[],
   'attributes': {'plan': 'beta'},
   'app_account_token': 'token-1',
+  'management_url': 'https://manage.example.com',
 };
 
 const _offerings = {
@@ -32,7 +33,15 @@ const _offerings = {
           'offering_identifier': 'default',
           'store_price': r'$4.99',
           'is_available': true,
-          'product': {'id': 'p1', 'name': 'Pro', 'price': 4.99},
+          'product': {
+            'id': 'p1',
+            'name': 'Pro',
+            'price': 4.99,
+            'access_period': 'P1M',
+            'product_type': 'subscription',
+            'store_product_ids': {'APP_STORE': 'com.acme.pro'},
+            'digital': false,
+          },
         },
         {
           'identifier': 'annual',
@@ -82,8 +91,11 @@ void main() {
   }
 
   test('configure sends key, base url and log level', () async {
-    await Tinker.configure('pk_test_1',
-        baseUrl: 'http://localhost:8080', logLevel: LogLevel.debug);
+    await Tinker.configure(
+      'pk_test_1',
+      baseUrl: 'http://localhost:8080',
+      logLevel: LogLevel.debug,
+    );
     expect(calls.single.method, 'configure');
     expect(calls.single.arguments, {
       'publicKey': 'pk_test_1',
@@ -94,8 +106,11 @@ void main() {
 
   test('configure sends null defaults', () async {
     await Tinker.configure('pk_test_1');
-    expect(calls.single.arguments,
-        {'publicKey': 'pk_test_1', 'baseUrl': null, 'logLevel': null});
+    expect(calls.single.arguments, {
+      'publicKey': 'pk_test_1',
+      'baseUrl': null,
+      'logLevel': null,
+    });
   });
 
   test('logIn, customerInfo, restorePurchases and logOut', () async {
@@ -104,13 +119,18 @@ void main() {
     expect(calls.single.arguments, {'customerToken': 'tok'});
     expect(info.externalCustomerId, 'c1');
     expect(info.appAccountToken, 'token-1');
+    expect(info.managementUrl, 'https://manage.example.com');
     expect(info.activeEntitlements['pro']!.isActive, isTrue);
     expect(info.attributes, {'plan': 'beta'});
     await Tinker.customerInfo();
     await Tinker.restorePurchases();
     await Tinker.logOut();
-    expect(calls.map((c) => c.method),
-        ['logIn', 'customerInfo', 'restorePurchases', 'logOut']);
+    expect(calls.map((c) => c.method), [
+      'logIn',
+      'customerInfo',
+      'restorePurchases',
+      'logOut',
+    ]);
   });
 
   test('entitlement and isEntitled', () async {
@@ -132,6 +152,12 @@ void main() {
     expect(packages[0].storePrice, r'$4.99');
     expect(packages[0].isAvailable, isTrue);
     expect(packages[0].offeringIdentifier, 'default');
+    final product = packages[0].product;
+    expect(product.accessPeriod, 'P1M');
+    expect(product.productType, 'subscription');
+    expect(product.storeProductIds, {'APP_STORE': 'com.acme.pro'});
+    expect(product.digital, isFalse);
+    expect(packages[1].product.digital, isTrue);
     expect(packages[1].storePrice, isNull);
     expect(packages[1].isAvailable, isFalse);
   });
@@ -165,8 +191,11 @@ void main() {
     final package = await loadPackage();
     final old = await loadPackage(1);
     reply = (_) => {'type': 'pending'};
-    await Tinker.purchase(package,
-        replacing: old, replacementMode: ReplacementMode.deferred);
+    await Tinker.purchase(
+      package,
+      replacing: old,
+      replacementMode: ReplacementMode.deferred,
+    );
     expect(calls.single.arguments, {
       'offering': 'default',
       'package': 'monthly',
@@ -188,8 +217,11 @@ void main() {
     final package = await loadPackage();
     final method = PaymentMethod.fromJson(_method);
     reply = (_) => {'type': 'pending', 'payment_id': 'pay_1'};
-    final result = await Tinker.pay(method,
-        package: package, details: const PaymentDetails(phone: '254712345678'));
+    final result = await Tinker.pay(
+      method,
+      package: package,
+      details: const PaymentDetails(phone: '254712345678'),
+    );
     expect((result as PaymentPending).paymentId, 'pay_1');
     expect(calls.single.arguments, {
       'offering': 'default',
@@ -248,7 +280,10 @@ void main() {
   group('errors', () {
     Future<Object> thrown(String code, {Object? details}) async {
       reply = (_) => throw PlatformException(
-          code: code, message: 'native message', details: details);
+        code: code,
+        message: 'native message',
+        details: details,
+      );
       try {
         await Tinker.customerInfo();
       } catch (error) {
@@ -258,12 +293,15 @@ void main() {
     }
 
     test('api error keeps status, code, request id and retry-after', () async {
-      final error = await thrown('API_ERROR', details: {
-        'status': 429,
-        'code': 'RATE_LIMIT_EXCEEDED',
-        'request_id': 'req_1',
-        'retry_after': 30.0,
-      }) as ApiException;
+      final error = await thrown(
+        'API_ERROR',
+        details: {
+          'status': 429,
+          'code': 'RATE_LIMIT_EXCEEDED',
+          'request_id': 'req_1',
+          'retry_after': 30.0,
+        },
+      ) as ApiException;
       expect(error.message, 'native message');
       expect(error.httpStatus, 429);
       expect(error.errorCode, 'RATE_LIMIT_EXCEEDED');
@@ -274,15 +312,27 @@ void main() {
     test('typed errors', () async {
       expect(await thrown('NETWORK_ERROR'), isA<NetworkException>());
       expect(await thrown('NOT_CONFIGURED'), isA<NotConfiguredException>());
-      expect(await thrown('PRODUCT_UNAVAILABLE'),
-          isA<ProductUnavailableException>());
+      expect(
+        await thrown('PRODUCT_UNAVAILABLE'),
+        isA<ProductUnavailableException>(),
+      );
+      expect(
+        await thrown('PACKAGE_NOT_FOUND'),
+        isA<PackageNotFoundException>(),
+      );
       expect(await thrown('LOGIN_REQUIRED'), isA<LoginRequiredException>());
       expect(
-          await thrown('USE_STORE_BILLING'), isA<UseStoreBillingException>());
-      expect(await thrown('WALLET_NOT_SUPPORTED'),
-          isA<WalletNotSupportedException>());
-      expect(await thrown('BILLING_UNAVAILABLE'),
-          isA<BillingUnavailableException>());
+        await thrown('USE_STORE_BILLING'),
+        isA<UseStoreBillingException>(),
+      );
+      expect(
+        await thrown('WALLET_NOT_SUPPORTED'),
+        isA<WalletNotSupportedException>(),
+      );
+      expect(
+        await thrown('BILLING_UNAVAILABLE'),
+        isA<BillingUnavailableException>(),
+      );
     });
 
     test('unknown codes become TinkerException with the native code', () async {
@@ -296,10 +346,12 @@ void main() {
     const events = EventChannel('tinker_payments/customer_info');
     messenger.setMockStreamHandler(
       events,
-      MockStreamHandler.inline(onListen: (arguments, sink) {
-        sink.success(_info);
-        sink.endOfStream();
-      }),
+      MockStreamHandler.inline(
+        onListen: (arguments, sink) {
+          sink.success(_info);
+          sink.endOfStream();
+        },
+      ),
     );
     expect(Tinker.customerInfoUpdates.isBroadcast, isTrue);
     final info = await Tinker.customerInfoUpdates.first;

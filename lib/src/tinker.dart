@@ -72,12 +72,11 @@ class Tinker {
     String publicKey, {
     String? baseUrl,
     LogLevel? logLevel,
-  }) =>
-      _call<void>('configure', {
-        'publicKey': publicKey,
-        'baseUrl': baseUrl,
-        'logLevel': logLevel?.name,
-      });
+  }) => _call<void>('configure', {
+    'publicKey': publicKey,
+    'baseUrl': baseUrl,
+    'logLevel': logLevel?.name,
+  });
 
   /// Signs in with a customer token minted by your backend.
   static Future<CustomerInfo> logIn(String customerToken) =>
@@ -86,7 +85,8 @@ class Tinker {
   /// Signs in with a provider the native SDK calls whenever it needs a token.
   /// Call it again after every app launch.
   static Future<CustomerInfo> logInWithTokenProvider(
-      Future<String> Function() provider) {
+    Future<String> Function() provider,
+  ) {
     _tokenProvider = provider;
     _channel.setMethodCallHandler(_onNativeCall);
     return _info('logInWithTokenProvider');
@@ -99,7 +99,8 @@ class Tinker {
 
   static Future<EntitlementStatus> entitlement(String id) async =>
       EntitlementStatus.fromJson(
-          _plain(await _call<Object?>('entitlement', {'id': id})));
+        _plain(await _call<Object?>('entitlement', {'id': id})),
+      );
 
   static Future<bool> isEntitled(String id) async =>
       await _call<bool>('isEntitled', {'id': id}) ?? false;
@@ -118,14 +119,17 @@ class Tinker {
     OfferingPackage? replacing,
     ReplacementMode replacementMode = ReplacementMode.withTimeProration,
   }) async {
-    final result = _plain(await _call<Object?>('purchase', {
-      ..._target(package),
-      'replacing': replacing == null ? null : _target(replacing),
-      'replacementMode': replacementMode.wire,
-    }));
+    final result = _plain(
+      await _call<Object?>('purchase', {
+        ..._target(package),
+        'replacing': replacing == null ? null : _target(replacing),
+        'replacementMode': replacementMode.wire,
+      }),
+    );
     return switch (result['type']) {
-      'success' =>
-        PurchaseSuccess(CustomerInfo.fromJson(_plain(result['customer_info']))),
+      'success' => PurchaseSuccess(
+        CustomerInfo.fromJson(_plain(result['customer_info'])),
+      ),
       'pending' => const PurchasePending(),
       _ => const PurchaseCancelled(),
     };
@@ -135,13 +139,17 @@ class Tinker {
   static Future<CustomerInfo> restorePurchases() => _info('restorePurchases');
 
   /// The Tinker Pay methods for a currency and country. Needs a signed-in customer.
-  static Future<List<PaymentMethod>> paymentMethods(
-      {String? currency, String? country}) async {
-    final methods = await _call<List<Object?>>(
-        'paymentMethods', {'currency': currency, 'country': country});
+  static Future<List<PaymentMethod>> paymentMethods({
+    String? currency,
+    String? country,
+  }) async {
+    final methods = await _call<List<Object?>>('paymentMethods', {
+      'currency': currency,
+      'country': country,
+    });
     return [
       for (final method in methods ?? const [])
-        PaymentMethod.fromJson(_plain(method))
+        PaymentMethod.fromJson(_plain(method)),
     ];
   }
 
@@ -152,17 +160,22 @@ class Tinker {
     String? productId,
     PaymentDetails details = const PaymentDetails(),
   }) async {
-    assert((package == null) != (productId == null),
-        'Pass either package or productId');
-    final result = _plain(await _call<Object?>('pay', {
-      if (package != null) ..._target(package),
-      'productId': productId,
-      'method': method.toJson(),
-      'details': details.toJson(),
-    }));
+    assert(
+      (package == null) != (productId == null),
+      'Pass either package or productId',
+    );
+    final result = _plain(
+      await _call<Object?>('pay', {
+        if (package != null) ..._target(package),
+        'productId': productId,
+        'method': method.toJson(),
+        'details': details.toJson(),
+      }),
+    );
     return switch (result['type']) {
-      'success' =>
-        PaymentSuccess(CustomerInfo.fromJson(_plain(result['customer_info']))),
+      'success' => PaymentSuccess(
+        CustomerInfo.fromJson(_plain(result['customer_info'])),
+      ),
       'pending' => PaymentPending(result['payment_id'] as String),
       'failed' => PaymentFailed(result['status'] as String),
       _ => const PaymentCancelled(),
@@ -178,9 +191,9 @@ class Tinker {
       _call<void>('showManageSubscriptions');
 
   static Map<String, Object?> _target(OfferingPackage package) => {
-        'offering': package.offeringIdentifier,
-        'package': package.identifier,
-      };
+    'offering': package.offeringIdentifier,
+    'package': package.identifier,
+  };
 
   static Future<Object?> _onNativeCall(MethodCall call) async {
     final provider = _tokenProvider;
@@ -190,12 +203,16 @@ class Tinker {
     return provider();
   }
 
-  static Future<CustomerInfo> _info(String method,
-          [Map<String, Object?>? arguments]) async =>
+  static Future<CustomerInfo> _info(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) async =>
       CustomerInfo.fromJson(_plain(await _call<Object?>(method, arguments)));
 
-  static Future<T?> _call<T>(String method,
-      [Map<String, Object?>? arguments]) async {
+  static Future<T?> _call<T>(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) async {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
@@ -207,31 +224,35 @@ class Tinker {
       value is Map ? _deep(value) as JsonMap : {};
 
   static Object? _deep(Object? value) => switch (value) {
-        Map() => {
-            for (final entry in value.entries)
-              '${entry.key}': _deep(entry.value)
-          },
-        List() => [for (final item in value) _deep(item)],
-        _ => value,
-      };
+    Map() => {
+      for (final entry in value.entries) '${entry.key}': _deep(entry.value),
+    },
+    List() => [for (final item in value) _deep(item)],
+    _ => value,
+  };
 
   static TinkerException _exceptionFor(PlatformException error) {
     final message = error.message ?? error.code;
     final details = _plain(error.details);
     return switch (error.code) {
       'NETWORK_ERROR' => NetworkException(message, error),
-      'API_ERROR' =>
-        ApiException.from(message, status: details['status'] as int?, details: {
+      'API_ERROR' => ApiException.from(
+        message,
+        status: details['status'] as int?,
+        details: {
           'error': {
             'code': details['code'],
             'request_id': details['request_id'],
           },
-        }, headers: {
+        },
+        headers: {
           if (details['retry_after'] != null)
             'retry-after': '${details['retry_after']}',
-        }),
+        },
+      ),
       'NOT_CONFIGURED' => NotConfiguredException(message),
       'PRODUCT_UNAVAILABLE' => ProductUnavailableException(message),
+      'PACKAGE_NOT_FOUND' => PackageNotFoundException(message),
       'LOGIN_REQUIRED' => LoginRequiredException(message),
       'USE_STORE_BILLING' => UseStoreBillingException(message),
       'WALLET_NOT_SUPPORTED' => WalletNotSupportedException(message),

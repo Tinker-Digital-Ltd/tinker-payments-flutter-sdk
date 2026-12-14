@@ -5,26 +5,36 @@ import 'package:http/testing.dart';
 import 'package:tinker_payments/tinker_payments.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-http.Response json(Object body,
-        [int status = 200, Map<String, String> headers = const {}]) =>
-    http.Response(jsonEncode(body), status,
-        headers: {'content-type': 'application/json', ...headers});
+http.Response json(
+  Object body, [
+  int status = 200,
+  Map<String, String> headers = const {},
+]) => http.Response(
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json', ...headers},
+);
 
-Map<String, Object?> ok(Object? data) =>
-    {'success': true, 'data': data, 'meta': {}};
+Map<String, Object?> ok(Object? data) => {
+  'success': true,
+  'data': data,
+  'meta': {},
+};
 
 Map<String, Object?> err(String code, [String message = 'boom']) => {
-      'success': false,
-      'error': {'code': code, 'message': message}
-    };
+  'success': false,
+  'error': {'code': code, 'message': message},
+};
 
 void main() {
   late List<http.Request> seen;
 
-  TinkerClient build(http.Response Function(http.Request) handler,
-      {String key = 'pk_live_abc',
-      String? baseUrl,
-      Future<String> Function()? token}) {
+  TinkerClient build(
+    http.Response Function(http.Request) handler, {
+    String key = 'pk_live_abc',
+    String? baseUrl,
+    Future<String> Function()? token,
+  }) {
     seen = [];
     return TinkerClient(
       publicKey: key,
@@ -41,26 +51,34 @@ void main() {
     test('production by default', () async {
       final client = build((_) => json(ok({})));
       await client.getCustomerInfo();
-      expect(seen.single.url.toString(),
-          'https://api.tinkerpayments.com/v1/client/customer');
+      expect(
+        seen.single.url.toString(),
+        'https://api.tinkerpayments.com/v1/client/customer',
+      );
     });
 
     test('sandbox for pk_test_ keys', () async {
       final client = build((_) => json(ok({})), key: 'pk_test_abc');
       await client.getCustomerInfo();
-      expect(seen.single.url.toString(),
-          'https://sandbox-api.tinkerpayments.com/v1/client/customer');
+      expect(
+        seen.single.url.toString(),
+        'https://sandbox-api.tinkerpayments.com/v1/client/customer',
+      );
     });
 
     test('override gets /v1 appended once', () async {
       final a = build((_) => json(ok({})), baseUrl: 'http://localhost:8080/');
       await a.getCustomerInfo();
-      expect(seen.single.url.toString(),
-          'http://localhost:8080/v1/client/customer');
+      expect(
+        seen.single.url.toString(),
+        'http://localhost:8080/v1/client/customer',
+      );
       final b = build((_) => json(ok({})), baseUrl: 'http://localhost:8080/v1');
       await b.getCustomerInfo();
-      expect(seen.single.url.toString(),
-          'http://localhost:8080/v1/client/customer');
+      expect(
+        seen.single.url.toString(),
+        'http://localhost:8080/v1/client/customer',
+      );
     });
   });
 
@@ -75,8 +93,9 @@ void main() {
     });
 
     test('getEntitlement encodes the identifier', () async {
-      final client =
-          build((_) => json(ok({'identifier': 'a b', 'is_active': true})));
+      final client = build(
+        (_) => json(ok({'identifier': 'a b', 'is_active': true})),
+      );
       final entitlement = await client.getEntitlement('a b');
       expect(entitlement.isActive, true);
       expect(seen.single.url.path, '/v1/client/entitlements/a%20b');
@@ -84,31 +103,40 @@ void main() {
 
     test('isEntitled reflects is_active', () async {
       expect(
-          await build((_) => json(ok({'is_active': true}))).isEntitled('pro'),
-          true);
+        await build((_) => json(ok({'is_active': true}))).isEntitled('pro'),
+        true,
+      );
       expect(
-          await build((_) => json(ok({'is_active': false}))).isEntitled('pro'),
-          false);
+        await build((_) => json(ok({'is_active': false}))).isEntitled('pro'),
+        false,
+      );
     });
 
     test('getOfferings', () async {
-      final client = build((_) => json(
-          ok({'current_offering_identifier': 'default', 'offerings': []})));
+      final client = build(
+        (_) => json(
+          ok({'current_offering_identifier': 'default', 'offerings': []}),
+        ),
+      );
       final offerings = await client.getOfferings();
       expect(offerings.currentOfferingIdentifier, 'default');
       expect(seen.single.url.path, '/v1/client/offerings');
     });
 
     test('setAttributes posts the attributes', () async {
-      final client = build((_) => json(ok({
-            'attributes': {'plan': 'x'}
-          })));
+      final client = build(
+        (_) => json(
+          ok({
+            'attributes': {'plan': 'x'},
+          }),
+        ),
+      );
       final info = await client.setAttributes({'plan': 'x', 'old': null});
       expect(info.attributes, {'plan': 'x'});
       expect(seen.single.method, 'POST');
       expect(seen.single.url.path, '/v1/client/attributes');
       expect(jsonDecode(seen.single.body), {
-        'attributes': {'plan': 'x', 'old': null}
+        'attributes': {'plan': 'x', 'old': null},
       });
     });
 
@@ -128,7 +156,9 @@ void main() {
         'expiration_date': '2026-12-31T10:00:00Z',
         'is_sandbox': true,
       };
-      final client = build((_) => json(ok({
+      final client = build(
+        (_) => json(
+          ok({
             'external_customer_id': 'c1',
             'aliases': ['a'],
             'first_seen': '2026-12-07T17:19:22.713394Z',
@@ -146,10 +176,12 @@ void main() {
                 'product_identifier': 'p2',
                 'purchase_date': '2026-12-01T00:00:00Z',
                 'store': null,
-              }
+              },
             ],
             'attributes': {'plan': 'x'},
-          })));
+          }),
+        ),
+      );
       final info = await client.getCustomerInfo();
       expect(info.aliases, ['a']);
       expect(info.firstSeen, DateTime.utc(2026, 12, 7, 17, 19, 22, 713, 394));
@@ -171,7 +203,9 @@ void main() {
     });
 
     test('parses offerings', () async {
-      final client = build((_) => json(ok({
+      final client = build(
+        (_) => json(
+          ok({
             'current_offering_identifier': 'default',
             'offerings': [
               {
@@ -192,12 +226,14 @@ void main() {
                       'is_active': true,
                       'created_at': '2026-12-07T17:08:02Z',
                     },
-                  }
+                  },
                 ],
-              }
+              },
             ],
             'experiment': {'id': 'e1', 'variant': 'treatment'},
-          })));
+          }),
+        ),
+      );
       final offerings = await client.getOfferings();
       final offering = offerings.offerings.single;
       expect(offering.displayName, 'Default');
@@ -212,18 +248,22 @@ void main() {
     });
 
     test('offerings without experiment or metadata', () async {
-      final client = build((_) => json(ok({
+      final client = build(
+        (_) => json(
+          ok({
             'current_offering_identifier': null,
             'offerings': [
               {
                 'identifier': 'o',
                 'display_name': 'O',
                 'metadata': null,
-                'packages': []
-              }
+                'packages': [],
+              },
             ],
             'experiment': null,
-          })));
+          }),
+        ),
+      );
       final offerings = await client.getOfferings();
       expect(offerings.currentOfferingIdentifier, isNull);
       expect(offerings.offerings.single.metadata, isNull);
@@ -234,8 +274,12 @@ void main() {
   group('paywall url', () {
     test('encodes the hosted paywall parameters', () async {
       final client = build((_) => json(ok({})));
-      final url = Uri.parse(await client.paywallUrl(
-          returnUrl: 'https://app.test/back?a=1&b=2', offering: 'big deal'));
+      final url = Uri.parse(
+        await client.paywallUrl(
+          returnUrl: 'https://app.test/back?a=1&b=2',
+          offering: 'big deal',
+        ),
+      );
       expect('${url.origin}${url.path}', 'https://tinkerpayments.com/paywall');
       expect(url.queryParameters, {
         'pk': 'pk_live_abc',
@@ -244,8 +288,9 @@ void main() {
         'offering': 'big deal',
       });
       expect(seen, isEmpty);
-      final bare =
-          Uri.parse(await client.paywallUrl(returnUrl: 'https://x.test'));
+      final bare = Uri.parse(
+        await client.paywallUrl(returnUrl: 'https://x.test'),
+      );
       expect(bare.queryParameters.containsKey('offering'), isFalse);
     });
 
@@ -256,9 +301,11 @@ void main() {
         getCustomerToken: () async => 't',
       );
       expect(
-          await client.paywallUrl(returnUrl: 'http://localhost:5173'),
-          startsWith(
-              'http://localhost:3000/paywall?pk=pk_live_abc&token=t&return_url=http%3A%2F%2Flocalhost%3A5173'));
+        await client.paywallUrl(returnUrl: 'http://localhost:5173'),
+        startsWith(
+          'http://localhost:3000/paywall?pk=pk_live_abc&token=t&return_url=http%3A%2F%2Flocalhost%3A5173',
+        ),
+      );
       client.close();
     });
   });
@@ -266,8 +313,10 @@ void main() {
   group('token', () {
     test('is cached across requests', () async {
       var calls = 0;
-      final client =
-          build((_) => json(ok({})), token: () async => 'tok${++calls}');
+      final client = build(
+        (_) => json(ok({})),
+        token: () async => 'tok${++calls}',
+      );
       await client.getCustomerInfo();
       await client.getOfferings();
       expect(calls, 1);
@@ -275,8 +324,10 @@ void main() {
 
     test('concurrent requests share one token fetch', () async {
       var calls = 0;
-      final client =
-          build((_) => json(ok({})), token: () async => 'tok${++calls}');
+      final client = build(
+        (_) => json(ok({})),
+        token: () async => 'tok${++calls}',
+      );
       await Future.wait([client.getCustomerInfo(), client.getOfferings()]);
       expect(calls, 1);
     });
@@ -310,12 +361,20 @@ void main() {
 
     test('retries only once', () async {
       var calls = 0;
-      final client = build((_) => json(err('TOKEN_INVALID'), 401),
-          token: () async => 'tok${++calls}');
+      final client = build(
+        (_) => json(err('TOKEN_INVALID'), 401),
+        token: () async => 'tok${++calls}',
+      );
       await expectLater(
-          client.getCustomerInfo(),
-          throwsA(isA<ApiException>()
-              .having((e) => e.errorCode, 'errorCode', 'TOKEN_INVALID')));
+        client.getCustomerInfo(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            'TOKEN_INVALID',
+          ),
+        ),
+      );
       expect(seen.length, 2);
       expect(calls, 2);
     });
@@ -328,68 +387,85 @@ void main() {
   });
 
   group('errors', () {
-    test('ApiException carries code, status, request id and retry-after',
-        () async {
-      final client = build((_) => json(
-          {
-            'error': {
-              'code': 'CUSTOMER_NOT_FOUND',
-              'message': 'nope',
-              'provider_code': 'p',
-              'outcome': 'not_applied'
-            }
-          },
-          404,
-          {'x-request-id': 'req1', 'retry-after': '5'}));
-      await expectLater(
-        client.getCustomerInfo(),
-        throwsA(isA<ApiException>()
-            .having((e) => e.message, 'message', 'nope')
-            .having((e) => e.code, 'code', 'API_ERROR')
-            .having((e) => e.httpStatus, 'httpStatus', 404)
-            .having((e) => e.errorCode, 'errorCode', 'CUSTOMER_NOT_FOUND')
-            .having((e) => e.providerCode, 'providerCode', 'p')
-            .having((e) => e.requestId, 'requestId', 'req1')
-            .having((e) => e.retryAfter, 'retryAfter', '5')
-            .having((e) => e.outcome, 'outcome', 'not_applied')),
-      );
-    });
+    test(
+      'ApiException carries code, status, request id and retry-after',
+      () async {
+        final client = build(
+          (_) => json(
+            {
+              'error': {
+                'code': 'CUSTOMER_NOT_FOUND',
+                'message': 'nope',
+                'provider_code': 'p',
+                'outcome': 'not_applied',
+              },
+            },
+            404,
+            {'x-request-id': 'req1', 'retry-after': '5'},
+          ),
+        );
+        await expectLater(
+          client.getCustomerInfo(),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.message, 'message', 'nope')
+                .having((e) => e.code, 'code', 'API_ERROR')
+                .having((e) => e.httpStatus, 'httpStatus', 404)
+                .having((e) => e.errorCode, 'errorCode', 'CUSTOMER_NOT_FOUND')
+                .having((e) => e.providerCode, 'providerCode', 'p')
+                .having((e) => e.requestId, 'requestId', 'req1')
+                .having((e) => e.retryAfter, 'retryAfter', '5')
+                .having((e) => e.outcome, 'outcome', 'not_applied'),
+          ),
+        );
+      },
+    );
 
     test('FEATURE_NOT_SUPPORTED maps to its own class', () async {
-      final client = build((_) => json({
-            'error': {
-              'code': 'FEATURE_NOT_SUPPORTED',
-              'message': 'no',
-              'details': {
-                'gateway': 'MPESA',
-                'feature': 'refund',
-                'alternatives': ['CARD']
-              }
-            }
-          }, 422));
+      final client = build(
+        (_) => json({
+          'error': {
+            'code': 'FEATURE_NOT_SUPPORTED',
+            'message': 'no',
+            'details': {
+              'gateway': 'MPESA',
+              'feature': 'refund',
+              'alternatives': ['CARD'],
+            },
+          },
+        }, 422),
+      );
       await expectLater(
         client.getCustomerInfo(),
-        throwsA(isA<FeatureNotSupportedException>()
-            .having((e) => e.gateway, 'gateway', 'MPESA')
-            .having((e) => e.feature, 'feature', 'refund')
-            .having((e) => e.alternatives, 'alternatives', ['CARD'])),
+        throwsA(
+          isA<FeatureNotSupportedException>()
+              .having((e) => e.gateway, 'gateway', 'MPESA')
+              .having((e) => e.feature, 'feature', 'refund')
+              .having((e) => e.alternatives, 'alternatives', ['CARD']),
+        ),
       );
     });
 
     test('success false in a 200 envelope throws ApiException', () async {
       final client = build((_) => json(err('VALIDATION_ERROR', 'bad')));
       await expectLater(
-          client.getCustomerInfo(),
-          throwsA(
-              isA<ApiException>().having((e) => e.message, 'message', 'bad')));
+        client.getCustomerInfo(),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', 'bad')),
+      );
     });
 
     test('non-JSON error body gives Unknown error', () async {
       final client = build((_) => http.Response('oops', 502));
       await expectLater(
-          client.getCustomerInfo(),
-          throwsA(isA<ApiException>()
-              .having((e) => e.message, 'message', 'Unknown error')));
+        client.getCustomerInfo(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'Unknown error',
+          ),
+        ),
+      );
     });
 
     test('transport failure becomes NetworkException', () async {
@@ -399,13 +475,17 @@ void main() {
         httpClient: MockClient((_) async => throw http.ClientException('down')),
       );
       await expectLater(
-          client.getCustomerInfo(), throwsA(isA<NetworkException>()));
+        client.getCustomerInfo(),
+        throwsA(isA<NetworkException>()),
+      );
     });
 
     test('invalid JSON on success becomes NetworkException', () async {
       final client = build((_) => http.Response('oops', 200));
       await expectLater(
-          client.getCustomerInfo(), throwsA(isA<NetworkException>()));
+        client.getCustomerInfo(),
+        throwsA(isA<NetworkException>()),
+      );
     });
   });
 
@@ -416,12 +496,17 @@ void main() {
       httpClient: MockClient((_) async => http.Response('{}', 200)),
     );
     await expectLater(
-        client.getCustomerInfo(),
-        throwsA(isA<TinkerException>()
-            .having((e) => e.code, 'code', 'INVALID_TOKEN')));
+      client.getCustomerInfo(),
+      throwsA(
+        isA<TinkerException>().having((e) => e.code, 'code', 'INVALID_TOKEN'),
+      ),
+    );
     expect(
-        () => TinkerClient(
-            publicKey: 'sk_live_abc', getCustomerToken: () async => 't'),
-        throwsA(isA<TinkerException>()));
+      () => TinkerClient(
+        publicKey: 'sk_live_abc',
+        getCustomerToken: () async => 't',
+      ),
+      throwsA(isA<TinkerException>()),
+    );
   });
 }
