@@ -1,6 +1,10 @@
 # Tinker Payments Flutter SDK
 
-Client SDK for apps. Pure Dart, no platform channels. It never holds your app secret: it uses your public key and a short-lived customer token.
+Flutter plugin for Tinker Payments. It bridges the native SDKs (StoreKit 2 on iOS, Google Play Billing on Android) so an app can sell in-app purchases and take Tinker Pay payments from Dart. All store, identity, caching, purchase and payment logic lives in the native SDKs; the plugin only passes calls across.
+
+It also keeps the pure-Dart `TinkerClient` for token-based reads (see [Token client](#token-client-pure-dart)).
+
+Requires iOS 15+ and Android minSdk 23.
 
 ## Install
 
@@ -11,7 +15,84 @@ dependencies:
       url: https://github.com/Tinker-Digital-Ltd/tinker-payments-flutter-sdk.git
 ```
 
-## Initialise
+The plugin depends on `TinkerPayments ~> 0.2` (CocoaPods) and `co.ke.tinker:payments-android:0.2.0`. Those native SDKs must be published, or your app must resolve them another way:
+
+- iOS: add `pod 'TinkerPayments', :path => '<path to tinker-payments-ios-sdk>'` to the `Runner` target in your `Podfile`.
+- Android: run `./gradlew :payments-android:publishToMavenLocal` in the native SDK and add `mavenLocal()` to `allprojects { repositories { ... } }` in `android/build.gradle`.
+
+Add the In-App Purchase capability to the iOS target.
+
+## Quick start
+
+```dart
+import 'package:tinker_payments/tinker_payments.dart';
+
+await Tinker.configure('pk_test_...');                        // app start
+final offerings = await Tinker.offerings();                   // packages carry storePrice
+final result = await Tinker.purchase(offerings.offerings.first.packages.first);
+if (await Tinker.isEntitled('pro')) unlock();
+```
+
+`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. Pass `baseUrl` to use another backend. `Tinker.purchase` returns `PurchaseSuccess`, `PurchaseCancelled` or `PurchasePending` (Ask to Buy, slow payments; approved purchases arrive on `Tinker.customerInfoUpdates`).
+
+```dart
+Text(package.isAvailable ? package.storePrice! : 'Unavailable');
+Tinker.customerInfoUpdates.listen((info) => update(info));
+```
+
+A package the store did not return is listed with `isAvailable == false`.
+
+## Identifying customers
+
+Without a call the customer is anonymous. To tie purchases to your users, mint a customer token on your backend and call:
+
+```dart
+await Tinker.logIn(token);                                            // merges the anonymous customer
+await Tinker.logInWithTokenProvider(() => myBackend.fetchToken());    // native calls it when a token is needed
+await Tinker.logOut();
+await Tinker.setAttributes({'email': 'a@b.c', 'old': null});          // needs logIn; null deletes
+final info = await Tinker.restorePurchases();
+```
+
+`logInWithTokenProvider` is not persisted: call it again after every launch.
+
+On Android, `purchase(package, replacing: oldPackage, replacementMode: ReplacementMode.withTimeProration)` switches plans; iOS ignores both. `Tinker.showManageSubscriptions()` opens the store's subscription management.
+
+## Purchases vs Tinker Pay
+
+App Store and Google Play rules require `Tinker.purchase` for digital goods and services used in the app. Use Tinker Pay (cards, mobile money, bank) for physical goods and services, or for digital products only where the merchant allowed it in Purchase rules; otherwise `pay` throws `UseStoreBillingException`. The plugin never picks for you. Tinker Pay needs a signed-in customer.
+
+```dart
+final methods = await Tinker.paymentMethods(currency: 'KES', country: 'KE');   // Android needs a currency
+final result = await Tinker.pay(methods.first,
+    package: package, details: const PaymentDetails(phone: '254712345678'));    // or productId: '...'
+switch (result) {
+  case PaymentSuccess(:final customerInfo): unlock(customerInfo);
+  case PaymentPending(:final paymentId): break;   // check customerInfo() later
+  case PaymentCancelled(): break;
+  case PaymentFailed(:final status): show(status);
+}
+await Tinker.cancelSubscription(subscriptionPaymentId);   // Tinker-billed subscriptions only
+```
+
+`method.fields` lists what to collect for `PaymentDetails`. Wallet methods (Apple Pay, Google Pay) are not supported.
+
+## Errors
+
+All extend `TinkerException` (`message`, `code`). The messages come from the native SDKs and say what to check.
+
+- `ApiException` (`httpStatus`, `errorCode`, `requestId`, `retryAfter`), `FeatureNotSupportedException`
+- `NetworkException`
+- `NotConfiguredException`, `ProductUnavailableException`, `LoginRequiredException`, `UseStoreBillingException`, `WalletNotSupportedException`, `BillingUnavailableException`
+- Other native failures arrive as a plain `TinkerException` with the native code (for example `NO_ACTIVITY` when an Android purchase has no foreground Activity).
+
+## Example
+
+`example/` has a minimal app: public key and optional base URL, offerings with prices, buy, restore, entitlements and a Tinker Pay section. Its iOS `Podfile` points at the native SDK by path; Android resolves it from Maven local.
+
+## Token client (pure Dart)
+
+### Initialise
 
 Your backend mints the customer token with the server SDK (`POST /v1/merchant/customers/{id}/token`). The client calls your callback for the token, caches it, and on a 401 `TOKEN_INVALID` fetches a new one and retries once.
 
@@ -26,7 +107,7 @@ final client = TinkerClient(
 
 `pk_test_` keys use `https://sandbox-api.tinkerpayments.com`; others use `https://api.tinkerpayments.com`. Pass `baseUrl` to override (`/v1` is appended if missing). Pass `httpClient` to inject a `package:http` client.
 
-## Usage
+### Usage
 
 ```dart
 final info = await client.getCustomerInfo();
@@ -42,7 +123,7 @@ await client.setAttributes({'plan': 'beta', 'old_key': null});
 
 Responses are typed: `CustomerInfo`, `EntitlementStatus` and `CustomerOfferings` (with `Offering`, `OfferingPackage`, `Product`, `OfferingExperiment`). Fields are camelCase and dates are `DateTime`; `attributes` and offering `metadata` stay `Map<String, dynamic>`. `getCustomerInfo` exposes entitlements as `activeEntitlements` and `allEntitlements`.
 
-## Hosted paywall
+### Hosted paywall
 
 ```dart
 final url = await client.paywallUrl(returnUrl: 'https://app.example.com/after-purchase', offering: 'default');
@@ -50,7 +131,7 @@ final url = await client.paywallUrl(returnUrl: 'https://app.example.com/after-pu
 
 Open `url` in a browser or web view. It carries `pk`, the current customer token, `return_url` and the optional `offering` (omit it for the current offering), all URL-encoded. The hosted page only accepts an `https` return URL (or `http://localhost`). The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
 
-## Errors
+### Client errors
 
 All extend `TinkerException` (`message`, `code`, `status`, `details`). An empty customer token throws it with `code` `INVALID_TOKEN`.
 
@@ -59,14 +140,14 @@ All extend `TinkerException` (`message`, `code`, `status`, `details`). An empty 
 - `NetworkException` (`NETWORK_ERROR`): `cause`.
 - `InvalidPayloadException` (`INVALID_PAYLOAD`).
 
-## Purchases
+### Server-started purchases
 
 Purchases are started from your backend with the server SDK's payment initiate, using `productId`, `externalCustomerId` and `presentedOfferingId`.
 
 ## Development
 
 ```sh
-dart pub get
-dart analyze
-dart test
+flutter pub get
+flutter analyze
+flutter test
 ```
