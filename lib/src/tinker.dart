@@ -68,14 +68,17 @@ class Tinker {
       .map((event) => CustomerInfo.fromJson(_plain(event)));
 
   /// Starts the SDK with an anonymous customer. [logLevel] defaults to debug in debug builds.
+  /// [applePayMerchantId] turns on Apple Pay on iOS and is ignored on Android.
   static Future<void> configure(
     String publicKey, {
     String? baseUrl,
     LogLevel? logLevel,
+    String? applePayMerchantId,
   }) => _call<void>('configure', {
     'publicKey': publicKey,
     'baseUrl': baseUrl,
     'logLevel': logLevel?.name,
+    'applePayMerchantId': applePayMerchantId,
   });
 
   /// Signs in with a customer token minted by your backend.

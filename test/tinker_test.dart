@@ -95,12 +95,14 @@ void main() {
       'pk_test_1',
       baseUrl: 'http://localhost:8080',
       logLevel: LogLevel.debug,
+      applePayMerchantId: 'merchant.com.acme',
     );
     expect(calls.single.method, 'configure');
     expect(calls.single.arguments, {
       'publicKey': 'pk_test_1',
       'baseUrl': 'http://localhost:8080',
       'logLevel': 'debug',
+      'applePayMerchantId': 'merchant.com.acme',
     });
   });
 
@@ -110,6 +112,7 @@ void main() {
       'publicKey': 'pk_test_1',
       'baseUrl': null,
       'logLevel': null,
+      'applePayMerchantId': null,
     });
   });
 
@@ -211,6 +214,21 @@ void main() {
     expect(methods.single.method, 'mobile_money');
     expect(methods.single.fields.single.required, isTrue);
     expect(methods.single.completes, 'await_customer');
+  });
+
+  test('wallet methods pass through paymentMethods and pay', () async {
+    const wallet = {
+      'method': 'apple_pay',
+      'name': 'Apple Pay',
+      'fields': [],
+      'completes': 'wallet',
+    };
+    reply = (_) => [wallet];
+    final method = (await Tinker.paymentMethods()).single;
+    expect(method.completes, 'wallet');
+    reply = (_) => {'type': 'cancelled'};
+    expect(await Tinker.pay(method, productId: 'p1'), isA<PaymentCancelled>());
+    expect((calls.last.arguments as Map)['method'], wallet);
   });
 
   test('pay with a package sends method and details', () async {

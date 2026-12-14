@@ -75,7 +75,14 @@ switch (result) {
 await Tinker.cancelSubscription(subscriptionPaymentId);   // Tinker-billed subscriptions only
 ```
 
-`method.fields` lists what to collect for `PaymentDetails`. Wallet methods (Apple Pay, Google Pay) are not supported.
+`method.fields` lists what to collect for `PaymentDetails`.
+
+### Apple Pay and Google Pay
+
+`paymentMethods` lists `apple_pay` or `google_pay` when the device can pay, and `pay` shows the sheet. Enable the wallet on your Stripe account for both.
+
+- iOS: pass `applePayMerchantId` to `Tinker.configure` and add the Apple Pay capability for that merchant ID in Xcode. Without it `apple_pay` is not listed and `pay` throws `NotConfiguredException`.
+- Android: nothing to add; `applePayMerchantId` is ignored.
 
 ## Errors
 

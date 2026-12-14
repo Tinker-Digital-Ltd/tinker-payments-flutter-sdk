@@ -61,7 +61,8 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
             Tinker.configure(
                 publicKey: args["publicKey"] as? String ?? "",
                 baseURL: (args["baseUrl"] as? String).flatMap(URL.init(string:)),
-                logLevel: Self.logLevel(args["logLevel"] as? String))
+                logLevel: Self.logLevel(args["logLevel"] as? String),
+                applePayMerchantID: args["applePayMerchantId"] as? String)
             return nil
         case "logIn":
             return try plain(await tinker.logIn(customerToken: args["customerToken"] as? String ?? ""))
