@@ -24,6 +24,27 @@ final class PurchasePending extends PurchaseResult {
   const PurchasePending();
 }
 
+sealed class PaywallResult {
+  const PaywallResult();
+}
+
+final class PaywallPurchased extends PaywallResult {
+  const PaywallPurchased(this.customerInfo);
+
+  final CustomerInfo customerInfo;
+}
+
+/// A restore found access that the offering grants.
+final class PaywallRestored extends PaywallResult {
+  const PaywallRestored(this.customerInfo);
+
+  final CustomerInfo customerInfo;
+}
+
+final class PaywallDismissed extends PaywallResult {
+  const PaywallDismissed();
+}
+
 sealed class PaymentResult {
   const PaymentResult();
 }
@@ -259,9 +280,21 @@ class Tinker {
         package == null ? null : _target(package),
       );
 
-  /// Opens Tinker's hosted paywall for [offering] (the current one when null) and returns the refreshed customer info when the customer comes back. Needs a signed-in customer.
-  static Future<CustomerInfo> presentPaywall({String? offering}) =>
-      _info('presentPaywall', {'offering': offering});
+  /// Shows the native paywall for [offering] (the current one when null) and buys through the store. Works without a signed-in customer.
+  static Future<PaywallResult> presentPaywall({String? offering}) async {
+    final result = _plain(
+      await _call<Object?>('presentPaywall', {'offering': offering}),
+    );
+    return switch (result['type']) {
+      'purchased' => PaywallPurchased(
+          CustomerInfo.fromJson(_plain(result['customer_info'])),
+        ),
+      'restored' => PaywallRestored(
+          CustomerInfo.fromJson(_plain(result['customer_info'])),
+        ),
+      _ => const PaywallDismissed(),
+    };
+  }
 
   static Map<String, Object?> _target(OfferingPackage package) => {
         'offering': package.offeringIdentifier,
@@ -334,6 +367,7 @@ class Tinker {
           productId: details['product_id'] as String?,
         ),
       'UNVERIFIED_TRANSACTION' => UnverifiedTransactionException(message),
+      'OFFERING_UNAVAILABLE' => OfferingUnavailableException(message),
       'PACKAGE_NOT_FOUND' => PackageNotFoundException(message),
       'LOGIN_REQUIRED' => LoginRequiredException(message),
       'USE_STORE_BILLING' => UseStoreBillingException(message),

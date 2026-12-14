@@ -131,7 +131,7 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
             return try plain(await tinker.cancelSubscription(id: args["id"] as? String ?? ""))
         case "presentPaywall":
             try requireWindow()
-            return try plain(await tinker.presentPaywall(offering: args["offering"] as? String))
+            return try paywallResultMap(await tinker.presentPaywall(offering: args["offering"] as? String))
         case "showManageSubscriptions":
             try await tinker.showManageSubscriptions()
             return nil
@@ -208,6 +208,8 @@ public class TinkerPaymentsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
         case .network: return FlutterError(code: "NETWORK_ERROR", message: message, details: nil)
         case .api("PRESENTATION_UNAVAILABLE", _, _, _, _):
             return FlutterError(code: "NO_ACTIVITY", message: message, details: nil)
+        case .api("OFFERING_UNAVAILABLE", _, _, _, _):
+            return FlutterError(code: "OFFERING_UNAVAILABLE", message: message, details: nil)
         case .api(let code, _, let status, let requestID, let retryAfter):
             let details: [String: Any] = ["status": status, "code": code, "request_id": requestID, "retry_after": retryAfter.map { Int($0.rounded(.up)) }]
                 .compactMapValues { $0 }

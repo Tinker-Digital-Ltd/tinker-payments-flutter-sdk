@@ -62,7 +62,16 @@ final info = await Tinker.restorePurchases();
 
 On Android, `purchase(package, replacing: oldPackage, replacementMode: ReplacementMode.withTimeProration)` switches plans; iOS ignores both. `Tinker.showManageSubscriptions()` opens the store's subscription management; pass `package:` to open that subscription on Android (iOS ignores it).
 
-`Tinker.presentPaywall(offering: 'default')` opens Tinker's hosted paywall (in a Custom Tab on Android, an in-app browser sheet on iOS) and returns the refreshed `CustomerInfo` when the customer comes back. Omit `offering` for the current one. Needs `logIn`; purchases there are paid with Tinker Pay.
+```dart
+final result = await Tinker.presentPaywall(offering: 'default');   // omit offering for the current one
+switch (result) {
+  case PaywallPurchased(:final customerInfo): break   // bought in the store
+  case PaywallRestored(:final customerInfo): break    // a restore found access the offering grants
+  case PaywallDismissed(): break                      // closed without buying
+}
+```
+
+`Tinker.presentPaywall` shows a native paywall in the app and buys through the App Store or Google Play, like `purchase`. It needs no `logIn`. A missing or empty offering, or one with nothing that can be bought, throws `OfferingUnavailableException`. For a web checkout on a merchant's site, use `TinkerClient.paywallUrl` instead (see below).
 
 ## Purchases vs Tinker Pay
 
@@ -98,9 +107,10 @@ All extend `TinkerException` (`message`, `code`). The messages come from the nat
 - `NetworkException`
 - `NotConfiguredException`, `LoginRequiredException`, `UseStoreBillingException`, `WalletNotSupportedException`, `PackageNotFoundException`
 - `ProductUnavailableException` (`productId`)
+- `OfferingUnavailableException` (`presentPaywall` with a missing or empty offering, or one with nothing to buy)
 - `BillingUnavailableException` (`responseCode`, Android: Play's `BillingResponseCode`)
 - `NothingToReplaceException` (`productId`, Android: `replacing` is not owned), `UnverifiedTransactionException` (iOS: StoreKit could not verify the transaction)
-- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (both platforms, `httpStatus` 0): another sheet (payment page, paywall, Apple Pay, test-store dialog) is showing; wait for it to close.
+- `ApiException` with `errorCode` `PRESENTATION_IN_PROGRESS` (both platforms, `httpStatus` 0): another sheet (payment page, native paywall, Apple Pay, test-store dialog) is showing; wait for it to close.
 - Other native failures arrive as a plain `TinkerException` with the native code: `NO_ACTIVITY` (nothing to present from: no foreground or a finishing Activity on Android, no key window on iOS, test-store dialog included; the native `PRESENTATION_UNAVAILABLE` arrives as this one), `TOKEN_PROVIDER_ERROR` (the token provider failed or did not answer in 30 seconds), `INVALID_ARGUMENT` (Android).
 
 `customerInfoUpdates` emits the same exceptions as stream errors. `retryAfter` is the `Retry-After` in whole seconds, rounded up, on both platforms (a string).
@@ -142,7 +152,9 @@ await client.setAttributes({'plan': 'beta', 'old_key': null});
 
 Responses are typed: `CustomerInfo`, `EntitlementStatus` and `CustomerOfferings` (with `Offering`, `OfferingPackage`, `Product`, `OfferingExperiment`). Fields are camelCase and dates are `DateTime`; `attributes` and offering `metadata` stay `Map<String, dynamic>`. `getCustomerInfo` exposes entitlements as `activeEntitlements` and `allEntitlements`.
 
-### Hosted paywall
+### Web paywall URL
+
+For web checkouts, where the merchant's site handles the return. In an app, use `Tinker.presentPaywall`, which buys through the store.
 
 ```dart
 final url = await client.paywallUrl(returnUrl: 'https://app.example.com/after-purchase', offering: 'default');

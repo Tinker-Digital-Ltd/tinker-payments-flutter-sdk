@@ -100,6 +100,11 @@ class PackageNotFoundException extends TinkerException {
       : super(message, 'PACKAGE_NOT_FOUND');
 }
 
+class OfferingUnavailableException extends TinkerException {
+  OfferingUnavailableException(String message)
+      : super(message, 'OFFERING_UNAVAILABLE');
+}
+
 class LoginRequiredException extends TinkerException {
   LoginRequiredException(String message) : super(message, 'LOGIN_REQUIRED');
 }

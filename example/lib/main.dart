@@ -65,6 +65,17 @@ class _HomeState extends State<Home> {
     return result.runtimeType;
   });
 
+  Future<void> _paywall() => _run('Paywall', () async {
+    final result = await Tinker.presentPaywall();
+    switch (result) {
+      case PaywallPurchased(:final customerInfo) ||
+          PaywallRestored(:final customerInfo):
+        _info = customerInfo;
+      case PaywallDismissed():
+    }
+    return result.runtimeType;
+  });
+
   Future<void> _restore() => _run('Restore', () async {
     _info = await Tinker.restorePurchases();
     return 'restored';
@@ -138,6 +149,11 @@ class _HomeState extends State<Home> {
               ),
               const SizedBox(width: 8),
               FilledButton(onPressed: _restore, child: const Text('Restore')),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _paywall,
+                child: const Text('Show paywall'),
+              ),
             ],
           ),
           for (final package in packages)

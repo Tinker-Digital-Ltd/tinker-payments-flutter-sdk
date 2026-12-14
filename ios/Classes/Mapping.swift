@@ -25,3 +25,11 @@ func paymentResultMap(_ result: PaymentResult) throws -> [String: Any] {
     case .failed(let status): return ["type": "failed", "status": status]
     }
 }
+
+func paywallResultMap(_ result: PaywallResult) throws -> [String: Any] {
+    switch result {
+    case .purchased(let info): return ["type": "purchased", "customer_info": try plain(info)]
+    case .restored(let info): return ["type": "restored", "customer_info": try plain(info)]
+    case .dismissed: return ["type": "dismissed"]
+    }
+}

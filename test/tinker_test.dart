@@ -330,12 +330,18 @@ void main() {
     expect(calls.last.arguments, {'offering': 'default', 'package': 'monthly'});
   });
 
-  test('presentPaywall sends the offering and returns customer info', () async {
-    reply = (_) => _info;
-    final info = await Tinker.presentPaywall(offering: 'default');
+  test('presentPaywall sends the offering and maps the three results',
+      () async {
+    reply = (_) => {'type': 'purchased', 'customer_info': _info};
+    final purchased = await Tinker.presentPaywall(offering: 'default');
     expect(calls.single.method, 'presentPaywall');
     expect(calls.single.arguments, {'offering': 'default'});
-    expect(info.externalCustomerId, 'c1');
+    expect((purchased as PaywallPurchased).customerInfo.externalCustomerId,
+        'c1');
+    reply = (_) => {'type': 'restored', 'customer_info': _info};
+    expect(await Tinker.presentPaywall(), isA<PaywallRestored>());
+    reply = (_) => {'type': 'dismissed'};
+    expect(await Tinker.presentPaywall(), isA<PaywallDismissed>());
   });
 
   test('non subscription transactions carry isSandbox', () {
@@ -408,6 +414,10 @@ void main() {
       expect(
         await thrown('PACKAGE_NOT_FOUND'),
         isA<PackageNotFoundException>(),
+      );
+      expect(
+        await thrown('OFFERING_UNAVAILABLE'),
+        isA<OfferingUnavailableException>(),
       );
       expect(await thrown('LOGIN_REQUIRED'), isA<LoginRequiredException>());
       expect(

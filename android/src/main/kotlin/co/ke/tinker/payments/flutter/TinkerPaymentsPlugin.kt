@@ -163,7 +163,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
             Tinker.showManageSubscriptions(requireActivity(), (call.arguments as? Map<*, *>)?.let { packageFor(it) })
             null
         }
-        "presentPaywall" -> Tinker.presentPaywall(requireActivity(), call.argument("offering"), null).toJson()
+        "presentPaywall" -> paywallResultMap(Tinker.presentPaywall(requireActivity(), call.argument("offering")))
         else -> throw NotImplementedError(call.method)
     }
 
@@ -199,7 +199,7 @@ class TinkerPaymentsPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodC
         val message = e.message
         when (e) {
             is NetworkError -> report("NETWORK_ERROR", message, null)
-            is ApiError -> if (e.code == "PRESENTATION_UNAVAILABLE") report("NO_ACTIVITY", message, null) else report("API_ERROR", message, mapOf("status" to e.httpStatus, "code" to e.code, "request_id" to e.requestId, "retry_after" to e.retryAfter))
+            is ApiError -> if (e.code == "PRESENTATION_UNAVAILABLE") report("NO_ACTIVITY", message, null) else if (e.code == "OFFERING_UNAVAILABLE") report("OFFERING_UNAVAILABLE", message, null) else report("API_ERROR", message, mapOf("status" to e.httpStatus, "code" to e.code, "request_id" to e.requestId, "retry_after" to e.retryAfter))
             is NotConfiguredError -> report("NOT_CONFIGURED", message, null)
             is PackageNotFoundError -> report("PACKAGE_NOT_FOUND", message, null)
             is ProductUnavailableError -> report("PRODUCT_UNAVAILABLE", message, mapOf("product_id" to e.productId))
