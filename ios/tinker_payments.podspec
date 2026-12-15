@@ -1,13 +1,13 @@
 Pod::Spec.new do |s|
   s.name             = 'tinker_payments'
-  s.version          = '0.2.1'
+  s.version          = '0.3.0'
   s.summary          = 'Tinker Payments for Flutter.'
   s.description      = 'Bridges the Tinker Payments iOS SDK (StoreKit 2 and Tinker Pay) to Flutter.'
   s.homepage         = 'https://github.com/Tinker-Digital-Ltd/tinker-payments-flutter-sdk'
   s.license          = { :type => 'MIT', :file => '../LICENSE' }
   s.author           = 'Tinker'
   s.source           = { :path => '.' }
-  s.source_files     = 'Classes/**/*'
+  s.source_files     = 'tinker_payments/Sources/tinker_payments/**/*.swift'
   s.dependency 'Flutter'
   s.dependency 'TinkerPayments', '~> 0.2'
   s.platform         = :ios, '15.0'

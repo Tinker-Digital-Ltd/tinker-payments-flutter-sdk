@@ -4,19 +4,19 @@ Flutter plugin for Tinker Payments. It bridges the native SDKs (StoreKit 2 on iO
 
 It also keeps the pure-Dart `TinkerClient` for token-based reads (see [Token client](#token-client-pure-dart)).
 
-Requires iOS 15+ and Android minSdk 23.
+Requires Flutter 3.41+, iOS 15+ and Android minSdk 23.
 
 ## Install
 
 ```yaml
 dependencies:
-  tinker_payments: ^0.2.1
+  tinker_payments: ^0.3.0
 ```
 
 The plugin uses the Tinker native SDKs:
 
 - Android: `ke.co.tinker:payments-android:0.2.4` comes from Maven Central; nothing to add.
-- iOS: CocoaPods trunk no longer accepts new pods, so add `pod 'TinkerPayments', :git => 'https://github.com/Tinker-Digital-Ltd/tinker-payments-ios-sdk.git', :tag => '0.2.0'` to the `Runner` target in your `Podfile`.
+- iOS: with Swift Package Manager (Flutter's default), the `TinkerPayments` package comes from GitHub; nothing to add. If your app still uses CocoaPods, add `pod 'TinkerPayments', :git => 'https://github.com/Tinker-Digital-Ltd/tinker-payments-ios-sdk.git', :tag => '0.2.0'` to the `Runner` target in your `Podfile`, since CocoaPods trunk no longer accepts new pods.
 
 Add the In-App Purchase capability to the iOS target.
 

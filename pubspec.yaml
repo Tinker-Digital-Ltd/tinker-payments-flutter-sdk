@@ -1,11 +1,11 @@
 name: tinker_payments
 description: Tinker Payments for Flutter. In-app purchases with the App Store and Google Play, Tinker Pay, and token-based reads of customer info, entitlements and offerings.
-version: 0.2.1
+version: 0.3.0
 repository: https://github.com/Tinker-Digital-Ltd/tinker-payments-flutter-sdk
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
-  flutter: '>=3.22.0'
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.0'
 
 dependencies:
   flutter:

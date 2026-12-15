@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Swift Package Manager support on iOS: apps using it (Flutter's default) get the `TinkerPayments` iOS SDK automatically, with no `Podfile` line. CocoaPods still works.
+- Requires Flutter 3.41 or later (Dart 3.11).
+
 ## 0.2.1
 
 - First release on pub.dev.
