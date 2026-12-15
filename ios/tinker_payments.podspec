@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'tinker_payments'
-  s.version          = '0.2.0'
+  s.version          = '0.2.1'
   s.summary          = 'Tinker Payments for Flutter.'
   s.description      = 'Bridges the Tinker Payments iOS SDK (StoreKit 2 and Tinker Pay) to Flutter.'
   s.homepage         = 'https://github.com/Tinker-Digital-Ltd/tinker-payments-flutter-sdk'

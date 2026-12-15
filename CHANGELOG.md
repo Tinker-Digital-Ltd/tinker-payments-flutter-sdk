@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
+
+- First release on pub.dev.
+
+## 0.2.0
 
 - `Tinker.presentPaywall({offering})` shows a native paywall and buys through the store; it no longer opens a hosted page, needs no `logIn`, and returns `PaywallResult` (`PaywallPurchased`, `PaywallRestored` with `customerInfo`, or `PaywallDismissed`) instead of `CustomerInfo`.
 - New `OfferingUnavailableException` (`OFFERING_UNAVAILABLE`) for a missing or empty offering.
@@ -20,8 +24,6 @@
 - `NonSubscriptionTransaction.isSandbox`.
 - Apple Pay and Google Pay sheets through `paymentMethods` and `pay`. New optional `applePayMerchantId` on `Tinker.configure` (iOS only).
 - Test store: with a `pk_test_` key, packages without a store product are available with their test price and `purchase` shows a native test dialog. No Dart changes.
-
-## 0.2.0
 
 - Flutter plugin for iOS and Android that bridges the native Tinker Payments SDKs: `Tinker.configure`, `logIn`, `logInWithTokenProvider`, `logOut`, `customerInfo`, `entitlement`, `isEntitled`, `offerings`, `setAttributes`, `purchase`, `restorePurchases`, `customerInfoUpdates`, `paymentMethods`, `pay`, `cancelSubscription` and `showManageSubscriptions`.
 - New exceptions: `NotConfiguredException`, `ProductUnavailableException`, `LoginRequiredException`, `UseStoreBillingException`, `WalletNotSupportedException`, `BillingUnavailableException`.
